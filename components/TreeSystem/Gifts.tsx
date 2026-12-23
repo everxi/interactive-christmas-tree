@@ -1,8 +1,8 @@
-import React, { useMemo, useRef, useLayoutEffect } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { generateTreeAttributes } from '../../utils/geometry';
-import { TREE_CONFIG, COLORS } from '../../constants';
+import { THEMES, TREE_CONFIG } from '../../constants';
 import { useStore } from '../../store';
 
 // States for the gift boxes
@@ -22,7 +22,11 @@ const GiftBoxGeometry: React.FC<{
     color: color,
     roughness: 0.3,
     metalness: 0.4,
-  }), [color]);
+  }), []);
+
+  useEffect(() => {
+    material.color.set(color);
+  }, [color, material]);
   
   const ribbonMaterial = useMemo(() => new THREE.MeshStandardMaterial({
     color: '#ffffff',
@@ -81,6 +85,8 @@ const GiftBoxGeometry: React.FC<{
 const Gifts: React.FC = () => {
   const groupRef = useRef<THREE.Group>(null);
   const morphProgress = useStore((state) => state.morphProgress);
+  const theme = useStore((state) => state.theme);
+  const giftPalette = THEMES[theme].gifts;
   const count = TREE_CONFIG.giftCount;
 
   // Generate Positions using same logic as Ornaments (Surface of tree)
@@ -89,18 +95,15 @@ const Gifts: React.FC = () => {
     [count]
   );
 
-  // Assign random states and colors
+  // Assign random states and palette indices once
   const giftProps = useMemo(() => {
-    return Array.from({ length: count }).map(() => {
+    return Array.from({ length: count }).map((_, index) => {
         const r = Math.random();
         let state: GiftState = 'closed';
         if (r > 0.6) state = 'semi';
         if (r > 0.85) state = 'open';
 
-        const colors = [COLORS.giftRed, COLORS.giftGreen, COLORS.giftBlue, COLORS.giftGold, COLORS.ornamentRed];
-        const color = colors[Math.floor(Math.random() * colors.length)];
-
-        return { state, color };
+        return { state, colorIndex: index };
     });
   }, [count]);
 
@@ -156,7 +159,10 @@ const Gifts: React.FC = () => {
     <group ref={groupRef}>
         {giftProps.map((props, i) => (
             <group key={i} ref={(el) => { if (el) itemRefs.current[i] = el; }}>
-                <GiftBoxGeometry state={props.state} color={props.color} />
+                <GiftBoxGeometry
+                  state={props.state}
+                  color={giftPalette[props.colorIndex % giftPalette.length]}
+                />
             </group>
         ))}
     </group>

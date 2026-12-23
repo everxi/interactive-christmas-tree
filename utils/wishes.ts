@@ -1,33 +1,32 @@
-const SESSION_KEY = 'wish_session_id';
+const WISHES_STORAGE_KEY = 'christmas_tree_wishes';
 
-const getSessionId = (): string => {
-  if (typeof window === 'undefined') return 'unknown';
-  const existing = window.localStorage.getItem(SESSION_KEY);
-  if (existing) return existing;
-  const generated = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `session_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-  window.localStorage.setItem(SESSION_KEY, generated);
-  return generated;
+export interface StoredWish {
+  text: string;
+  createdAt: string;
+}
+
+export const getSavedWishes = (): StoredWish[] => {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(WISHES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
 };
 
 export const saveWish = async (wishText: string): Promise<void> => {
+  if (typeof window === 'undefined') return;
   try {
-    const res = await fetch('/.netlify/functions/save-wish', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        wish_text: wishText,
-        session_id: getSessionId(),
-        is_public: false,
-      }),
-    });
-
-    if (!res.ok) {
-      const text = await res.text();
-      console.warn('Failed to save wish', res.status, text);
-    }
+    const existing = getSavedWishes();
+    const updated: StoredWish[] = [
+      ...existing,
+      { text: wishText, createdAt: new Date().toISOString() },
+    ];
+    window.localStorage.setItem(WISHES_STORAGE_KEY, JSON.stringify(updated));
   } catch (err) {
-    console.warn('Failed to save wish', err);
+    console.warn('Failed to save wish locally', err);
   }
 };

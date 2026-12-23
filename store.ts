@@ -1,5 +1,14 @@
 import { create } from 'zustand';
-import { TreeMorphState } from './types';
+import { ThemeId, TreeMorphState } from './types';
+
+// Shared 60fps-friendly mutable state for tree/ground snow accumulation & shedding
+export const snowDynamics = {
+  progress: 0,     // 0..1 linear timer progress (over 240s)
+  accumulation: 0, // 0 = bare, 1 = fully snow-covered (smoothstep of progress)
+  shedPulse: 0,    // 0..1 burst intensity when shaking off snow
+  stillTimer: 0,   // seconds spent stationary in gathered TREE_SHAPE
+  isRotating: false,
+};
 
 interface AppState {
   treeState: TreeMorphState;
@@ -13,15 +22,17 @@ interface AppState {
   gestureTargetX: number | null; // -1 to 1 (yaw control)
   gestureTargetY: number | null; // -1 to 1 (pitch control)
 
-  // Wish System
+  // Wish & Celebration System
   wishCount: number; // Increment to trigger new wish
+  hourlyCelebrationCount: number; // Increment on top-of-the-hour celebration
   lastAbsorptionTime: number; // Timestamp when tree absorbed energy
   isLastAbsorptionSpecial: boolean; // Tracks if the last wish was a special multicolor one
   isFlyingWish: boolean; // State to track if a wish is currently in flight
   uploadedPhotoUrls: string[];
 
-  // UI Language
+  // UI Language & Theme (fixed to zh & classic)
   language: 'zh' | 'en';
+  theme: ThemeId;
 
   // Actions
   setTreeState: (state: TreeMorphState) => void;
@@ -34,8 +45,10 @@ interface AppState {
   setFlyingWish: (isFlying: boolean) => void;
   setUploadedPhotoUrls: (urls: string[]) => void;
   toggleLanguage: () => void;
+  setTheme: (theme: ThemeId) => void;
   
   triggerWish: () => void;
+  triggerHourlyCelebration: () => void;
   triggerAbsorption: (isSpecial?: boolean) => void;
 
   resetExperience: () => void;
@@ -45,7 +58,7 @@ interface AppState {
 }
 
 export const useStore = create<AppState>((set, get) => ({
-  treeState: TreeMorphState.SCATTERED,
+  treeState: TreeMorphState.INTRO_MORPH,
   morphProgress: 0,
   ribbonProgress: 0,
   starProgress: 0,
@@ -56,11 +69,13 @@ export const useStore = create<AppState>((set, get) => ({
   gestureTargetY: null,
 
   wishCount: 0,
+  hourlyCelebrationCount: 0,
   lastAbsorptionTime: 0,
   isLastAbsorptionSpecial: false,
   isFlyingWish: false,
   uploadedPhotoUrls: [],
-  language: 'en',
+  language: 'zh',
+  theme: 'classic',
 
   setTreeState: (state) => set({ treeState: state }),
   setMorphProgress: (progress) => set({ morphProgress: progress }),
@@ -71,26 +86,33 @@ export const useStore = create<AppState>((set, get) => ({
   setGestureTarget: (x, y) => set({ gestureTargetX: x, gestureTargetY: y }),
   setFlyingWish: (isFlying) => set({ isFlyingWish: isFlying }),
   setUploadedPhotoUrls: (urls) => set({ uploadedPhotoUrls: urls }),
-  toggleLanguage: () =>
-    set((state) => ({ language: state.language === 'zh' ? 'en' : 'zh' })),
+  toggleLanguage: () => set({ language: 'zh' }),
+  setTheme: () => set({ theme: 'classic' }),
 
   triggerWish: () => set((state) => ({ wishCount: state.wishCount + 1 })),
+  triggerHourlyCelebration: () =>
+    set((state) => ({ hourlyCelebrationCount: state.hourlyCelebrationCount + 1 })),
   triggerAbsorption: (isSpecial = false) => set({ 
     lastAbsorptionTime: Date.now() / 1000,
     isLastAbsorptionSpecial: isSpecial
   }),
 
-  resetExperience: () => set({
-    treeState: TreeMorphState.SCATTERED,
-    morphProgress: 0,
-    ribbonProgress: 0,
-    starProgress: 0,
-    gestureTargetX: null,
-    gestureTargetY: null,
-    isHandDetected: false,
-    isFlyingWish: false,
-    isLastAbsorptionSpecial: false
-  }),
+  resetExperience: () => {
+    if (snowDynamics.accumulation > 0.05) {
+      snowDynamics.shedPulse = 1.0;
+    }
+    set({
+      treeState: TreeMorphState.SCATTERED,
+      morphProgress: 0,
+      ribbonProgress: 0,
+      starProgress: 0,
+      gestureTargetX: null,
+      gestureTargetY: null,
+      isHandDetected: false,
+      isFlyingWish: false,
+      isLastAbsorptionSpecial: false
+    });
+  },
 
   assembleTree: () => {
     const { treeState } = get();
@@ -100,8 +122,12 @@ export const useStore = create<AppState>((set, get) => ({
 
   startRide: () => {
     const { treeState, morphProgress } = get();
-    if (treeState !== TreeMorphState.TREE_SHAPE && morphProgress < 0.8) return;
-    
+    if (treeState !== TreeMorphState.TREE_SHAPE || morphProgress < 0.8) return;
+
+    if (snowDynamics.accumulation > 0.05) {
+      snowDynamics.shedPulse = 1.0;
+    }
+
     set({ 
       treeState: TreeMorphState.RIDE_RIBBON,
       ribbonProgress: 0,
@@ -115,7 +141,7 @@ export const useStore = create<AppState>((set, get) => ({
   exitRide: () => {
     set({
       treeState: TreeMorphState.TREE_SHAPE,
-      ribbonProgress: 0 // Reset ribbon so it disappears
+      ribbonProgress: 0
     });
   }
 }));

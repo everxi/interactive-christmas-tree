@@ -1,41 +1,44 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { generateTreeAttributes } from '../../utils/geometry';
-import { TREE_CONFIG } from '../../constants';
-import { useStore } from '../../store';
+import { fillTreeColors, generateTreeAttributes } from '../../utils/geometry';
+import { THEMES, TREE_CONFIG } from '../../constants';
+import { snowDynamics, useStore } from '../../store';
 import './Shaders';
 
 const Foliage: React.FC = () => {
   const pointsRef = useRef<THREE.Points>(null);
+  const colorAttrRef = useRef<THREE.BufferAttribute>(null);
   // @ts-ignore
   const materialRef = useRef<THREE.ShaderMaterial>(null);
   const morphProgress = useStore((state) => state.morphProgress);
   const lastAbsorptionTime = useStore((state) => state.lastAbsorptionTime);
+  const theme = useStore((state) => state.theme);
 
   const { chaosPositions, targetPositions, scales, colors } = useMemo(
     () => generateTreeAttributes(TREE_CONFIG.foliageCount, 'foliage'),
     []
   );
 
+  useEffect(() => {
+    fillTreeColors(colors, TREE_CONFIG.foliageCount, 'foliage', THEMES[theme]);
+    if (colorAttrRef.current) {
+      colorAttrRef.current.needsUpdate = true;
+    }
+  }, [theme, colors]);
+
   useFrame((state) => {
     if (materialRef.current) {
       materialRef.current.uniforms.uTime.value = state.clock.elapsedTime;
       materialRef.current.uniforms.uProgress.value = morphProgress;
       materialRef.current.uniforms.uPixelRatio.value = state.viewport.dpr;
-      
-      // Calculate Boost (Flash after absorption)
-      // Flash lasts 1.5 seconds.
-      const timeSinceAbsorb = state.clock.elapsedTime - lastAbsorptionTime; // Approximate diff logic requires clock sync
-      // Actually, since lastAbsorptionTime is Date.now()/1000, we should use Date.now() here too for consistency,
-      // OR use the difference. Store uses Date.now()/1000.
-      
+      materialRef.current.uniforms.uSnow.value = snowDynamics.accumulation;
+
       const diff = (Date.now() / 1000) - lastAbsorptionTime;
       let boost = 0;
       if (diff >= 0 && diff < 1.5) {
-        // Spike fast to 1.0, decay slowly
         boost = Math.max(0, 1.0 - (diff / 1.5));
-        boost = Math.pow(boost, 2); // Nonlinear decay
+        boost = Math.pow(boost, 2);
       }
       materialRef.current.uniforms.uBoost.value = boost;
     }
@@ -63,6 +66,7 @@ const Foliage: React.FC = () => {
           itemSize={1}
         />
         <bufferAttribute
+          ref={colorAttrRef}
           attach="attributes-aColor"
           count={colors.length / 3}
           array={colors}
@@ -75,7 +79,7 @@ const Foliage: React.FC = () => {
         transparent 
         depthWrite={false} 
         blending={THREE.AdditiveBlending} 
-        uSize={6.0} // Fine particles
+        uSize={6.0}
       />
     </points>
   );

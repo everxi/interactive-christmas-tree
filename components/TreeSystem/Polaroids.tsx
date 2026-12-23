@@ -3,7 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
 import * as THREE from "three";
 import { getRandomSpherePoint } from "../../utils/geometry";
-import { TREE_CONFIG, COLORS, STATIC_PHOTO_FILES } from "../../constants";
+import { TREE_CONFIG, THEMES, STATIC_PHOTO_FILES } from "../../constants";
 import { useStore } from "../../store";
 
 const buildPhotoUrl = (filename: string): string => {
@@ -19,7 +19,8 @@ const PolaroidFrame: React.FC<{
   delayOffset: number;
   texture: THREE.Texture | null;
   isLandscape: boolean;
-}> = ({ position, rotation, scale, delayOffset, texture, isLandscape }) => {
+  hookColor: string;
+}> = ({ position, rotation, scale, delayOffset, texture, isLandscape, hookColor }) => {
   // Dimensions: ~ 0.8 x 1.0 units (Aspect ratio ~ 4:5)
   const width = isLandscape ? 1.0 : 0.8;
   const height = isLandscape ? 0.8 : 1.0;
@@ -77,7 +78,7 @@ const PolaroidFrame: React.FC<{
       <mesh position={[0, height / 2 + 0.05, 0]} castShadow>
         <torusGeometry args={[0.05, 0.01, 8, 16]} />
         <meshStandardMaterial
-          color={COLORS.ornamentGold}
+          color={hookColor}
           metalness={0.8}
           roughness={0.2}
         />
@@ -116,6 +117,8 @@ const Polaroids: React.FC = () => {
   const groupRef = useRef<THREE.Group>(null);
   const morphProgress = useStore((state) => state.morphProgress);
   const uploadedPhotoUrls = useStore((state) => state.uploadedPhotoUrls);
+  const theme = useStore((state) => state.theme);
+  const hookColor = THEMES[theme].ornamentColor;
   const staticPhotoUrls = useMemo(
     () => STATIC_PHOTO_FILES.map(buildPhotoUrl),
     []
@@ -215,6 +218,7 @@ const Polaroids: React.FC = () => {
           item={item}
           morphProgress={morphProgress}
           ease={ease}
+          hookColor={hookColor}
         />
       ))}
     </group>
@@ -226,15 +230,17 @@ const AnimatedPolaroid: React.FC<{
   item: any;
   morphProgress: number;
   ease: (t: number) => number;
-}> = ({ item, morphProgress, ease }) => {
-  return <MovingGroup item={item} morphProgress={morphProgress} ease={ease} />;
+  hookColor: string;
+}> = ({ item, morphProgress, ease, hookColor }) => {
+  return <MovingGroup item={item} morphProgress={morphProgress} ease={ease} hookColor={hookColor} />;
 };
 
 const MovingGroup: React.FC<{
   item: any;
   morphProgress: number;
   ease: any;
-}> = ({ item, morphProgress, ease }) => {
+  hookColor: string;
+}> = ({ item, morphProgress, ease, hookColor }) => {
   const groupRef = useRef<THREE.Group>(null);
   const texture = useTexture(item.photoUrl);
   const isLandscape = useMemo(() => {
@@ -264,6 +270,7 @@ const MovingGroup: React.FC<{
         delayOffset={item.delayOffset}
         texture={texture}
         isLandscape={isLandscape}
+        hookColor={hookColor}
       />
     </group>
   );

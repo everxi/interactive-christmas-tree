@@ -1,15 +1,30 @@
 import React from 'react';
-import { Canvas } from '@react-three/fiber';
+import { Canvas, useThree } from '@react-three/fiber';
 import { Environment, PerspectiveCamera } from '@react-three/drei';
 import { Bloom, EffectComposer, Vignette, ToneMapping } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
 import ChristmasTree from './TreeSystem';
 import WishSystem from './WishSystem';
 import Snow from './Snow';
+import ShootingStars from './ShootingStars';
 import CameraRig from './CameraRig';
-import { COLORS } from '../constants';
+import { THEMES } from '../constants';
+import { useStore } from '../store';
+
+const ResponsiveCamera: React.FC = () => {
+  const { size } = useThree();
+  const aspect = size.width / Math.max(1, size.height);
+  const isMobilePortrait = aspect < 0.8;
+  const fov = isMobilePortrait ? 48 : 40;
+  const initialZ = isMobilePortrait ? 58 : 50;
+
+  return <PerspectiveCamera makeDefault position={[0, 8.5, initialZ]} fov={fov} />;
+};
 
 const Scene: React.FC = () => {
+  const theme = useStore((state) => state.theme);
+  const themeConfig = THEMES[theme];
+
   return (
     <Canvas
       shadows
@@ -22,16 +37,11 @@ const Scene: React.FC = () => {
         depth: true
       }}
     >
-      <color attach="background" args={[COLORS.background]} />
-      
-      {/* 
-         Camera Position: 
-         - Further back (Z=50) to ensure full tree visibility including base rings.
-         - Positioned higher (Y=6) for a better angle.
-      */}
-      <PerspectiveCamera makeDefault position={[0, 6, 50]} fov={40} />
-      
-      {/* Camera Rig handles all controls (Mouse, Keyboard, Gesture) */}
+      <color attach="background" args={[themeConfig.background]} />
+
+      <ResponsiveCamera />
+
+      {/* Camera Rig handles all controls (Mouse, Keyboard, Gesture, Opening & Journey) */}
       <CameraRig />
 
       {/* Lighting */}
@@ -43,7 +53,7 @@ const Scene: React.FC = () => {
         intensity={2} 
         color="#fff0f5" 
       />
-      <pointLight position={[-10, 5, -10]} intensity={1.5} color="#ffaa00" />
+      <pointLight position={[-10, 5, -10]} intensity={1.5} color={themeConfig.starEmissive} />
 
       {/* 
          Content Group: 
@@ -53,18 +63,19 @@ const Scene: React.FC = () => {
         <ChristmasTree />
         <WishSystem />
       </group>
-      
+
       <Snow />
+      <ShootingStars />
 
       {/* Post Processing */}
       <EffectComposer disableNormalPass>
         {/* Cinematic Bloom */}
         <Bloom 
-            luminanceThreshold={0.2} 
-            mipmapBlur 
-            intensity={1.2} 
-            radius={0.6} 
-            levels={8}
+          luminanceThreshold={0.2} 
+          mipmapBlur 
+          intensity={1.2} 
+          radius={0.6} 
+          levels={8}
         />
         <Vignette eskil={false} offset={0.1} darkness={1.0} />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />

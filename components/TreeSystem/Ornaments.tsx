@@ -1,26 +1,19 @@
-import React, { useMemo, useRef, useLayoutEffect } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { generateTreeAttributes } from '../../utils/geometry';
-import { TREE_CONFIG } from '../../constants';
+import { THEMES, TREE_CONFIG } from '../../constants';
 import { useStore } from '../../store';
-
-// We use a slightly different approach for ornaments: InstancedMesh
-// Updating thousands of matrices every frame for morphing is expensive in JS.
-// Better to use a vertex shader on the instance.
-// But standard InstancedMesh doesn't support custom morph attributes easily without custom material.
-// We will use a custom shader material that extends standard material or just a simple shader.
-// To keep it high-quality, let's use a standard MeshPhysicalMaterial and modify it via onBeforeCompile 
-// or simpler: just update matrices in useFrame if count is low (150 is very low).
-// 150 items is negligible for JS CPU update. Let's do CPU update for maximum control and physics potential later.
 
 const dummy = new THREE.Object3D();
 
 const Ornaments: React.FC = () => {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const morphProgress = useStore((state) => state.morphProgress);
+  const theme = useStore((state) => state.theme);
+  const themeConfig = THEMES[theme];
 
-  const { chaosPositions, targetPositions, colors, scales } = useMemo(
+  const { chaosPositions, targetPositions, scales } = useMemo(
     () => generateTreeAttributes(TREE_CONFIG.ornamentCount, 'ornament'),
     []
   );
@@ -71,10 +64,10 @@ const Ornaments: React.FC = () => {
     <instancedMesh ref={meshRef} args={[undefined, undefined, TREE_CONFIG.ornamentCount]} castShadow receiveShadow>
       <sphereGeometry args={[0.3, 16, 16]} />
       <meshStandardMaterial 
-        color="#ffd700" 
+        color={themeConfig.ornamentColor}
         roughness={0.1} 
         metalness={0.9} 
-        emissive="#ffaa00"
+        emissive={themeConfig.ornamentEmissive}
         emissiveIntensity={0.2}
       />
     </instancedMesh>

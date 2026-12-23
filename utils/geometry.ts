@@ -1,5 +1,45 @@
 import * as THREE from 'three';
-import { TREE_CONFIG } from '../constants';
+import { TREE_CONFIG, THEMES } from '../constants';
+import { ThemeConfig } from '../types';
+
+const seededUnit = (seed: number): number => {
+  const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+export const fillTreeColors = (
+  colors: Float32Array,
+  count: number,
+  type: 'foliage' | 'ornament',
+  palette: Pick<ThemeConfig, 'foliageDark' | 'foliageLight' | 'foliageAccents'> = THEMES.classic
+): void => {
+  const dark = new THREE.Color(palette.foliageDark);
+  const light = new THREE.Color(palette.foliageLight);
+  const accent1 = new THREE.Color(palette.foliageAccents[0]);
+  const accent2 = new THREE.Color(palette.foliageAccents[1]);
+  const accent3 = new THREE.Color(palette.foliageAccents[2]);
+
+  const c = new THREE.Color();
+  for (let i = 0; i < count; i++) {
+    const r1 = seededUnit(i + 1);
+    const r2 = seededUnit(i * 3 + 17);
+    if (type === 'foliage') {
+      if (r1 > 0.95) {
+        if (r2 < 0.33) c.copy(accent1);
+        else if (r2 < 0.66) c.copy(accent2);
+        else c.copy(accent3);
+      } else {
+        c.lerpColors(dark, light, r2);
+      }
+    } else {
+      c.lerpColors(accent1, accent2, r1 > 0.6 ? 1 : 0);
+    }
+
+    colors[i * 3] = c.r;
+    colors[i * 3 + 1] = c.g;
+    colors[i * 3 + 2] = c.b;
+  }
+};
 
 // Generate random point in sphere
 export const getRandomSpherePoint = (radius: number): THREE.Vector3 => {
@@ -64,12 +104,6 @@ export const generateTreeAttributes = (count: number, type: 'foliage' | 'ornamen
   const targetPositions = new Float32Array(count * 3);
   const scales = new Float32Array(count);
   const colors = new Float32Array(count * 3);
-  
-  const greenDark = new THREE.Color('#0f4d22');
-  const greenLight = new THREE.Color('#4ade80');
-  const accent1 = new THREE.Color('#ffd700'); // Gold
-  const accent2 = new THREE.Color('#ff0066'); // Pink/Red
-  const accent3 = new THREE.Color('#ffffff'); // White sparkle
 
   // Distribution settings
   // Foliage: Slight bottom bias (1.5) to look grounded but full
@@ -121,29 +155,9 @@ export const generateTreeAttributes = (count: number, type: 'foliage' | 'ornamen
     }
     
     scales[i] = s;
-
-    // Color Logic
-    const c = new THREE.Color();
-    if (type === 'foliage') {
-      const rand = Math.random();
-      if (rand > 0.95) {
-        // 5% Accents
-        const accentRand = Math.random();
-        if (accentRand < 0.33) c.copy(accent1);
-        else if (accentRand < 0.66) c.copy(accent2);
-        else c.copy(accent3);
-      } else {
-        // 95% Green variations
-        c.lerpColors(greenDark, greenLight, Math.random());
-      }
-    } else {
-      c.lerpColors(accent1, accent2, Math.random() > 0.6 ? 1 : 0);
-    }
-    
-    colors[i * 3] = c.r;
-    colors[i * 3 + 1] = c.g;
-    colors[i * 3 + 2] = c.b;
   }
+
+  fillTreeColors(colors, count, type);
 
   return { chaosPositions, targetPositions, scales, colors };
 };

@@ -1,9 +1,14 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>A special gift for you, Merry Christmas!</title>
+    <title>给你的特别礼物，圣诞快乐！</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='52'%3E%F0%9F%8E%84%3C/text%3E%3C/svg%3E"
+    />
     <link
       href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap"
       rel="stylesheet"
@@ -41,6 +46,7 @@
         if (!audio) return;
         audio.volume = 0.2;
         var tryPlay = function () {
+          if (audio.dataset.userControlled === "true") return;
           var p = audio.play();
           if (p && typeof p.catch === "function") {
             p.catch(function () {});

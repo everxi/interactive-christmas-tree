@@ -1,12 +1,21 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { TREE_CONFIG } from '../../constants';
+import { THEMES, TREE_CONFIG } from '../../constants';
+import { useStore } from '../../store';
 import './Shaders';
 
 const BaseRings: React.FC = () => {
   // @ts-ignore
   const materialRef = useRef<THREE.ShaderMaterial>(null);
+  const theme = useStore((state) => state.theme);
+  const ringColor = useMemo(() => new THREE.Color(THEMES[theme].baseRings), [theme]);
+
+  useEffect(() => {
+    if (materialRef.current) {
+      materialRef.current.uniforms.uColor.value.set(THEMES[theme].baseRings);
+    }
+  }, [theme]);
   
   // Increased count significantly for "High Density" look (was 600)
   const pointsCount = 4500;
@@ -60,7 +69,7 @@ const BaseRings: React.FC = () => {
         transparent
         depthWrite={false}
         blending={THREE.AdditiveBlending}
-        uColor={new THREE.Color('#ffd700')}
+        uColor={ringColor}
       />
     </points>
   );
