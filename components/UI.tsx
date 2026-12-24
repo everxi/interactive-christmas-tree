@@ -22,8 +22,9 @@ const UI: React.FC = () => {
 
   const copy = {
     title: "圣诞快乐",
-    subtitle: "愿这个冬天的星光与温暖，都如期而至",
-    startJourney: "启程",
+    subtitleLine1: "愿这个冬天的星光与温暖，",
+    subtitleLine2: "都如期而至",
+    startJourney: "开始旅程",
     exitRide: "退出旅程",
     wishPlaceholder: "许个愿望...",
     send: "发送",
@@ -95,17 +96,17 @@ const UI: React.FC = () => {
   const isTreeReady = morphProgress > 0.8 && !isIntroMode;
 
   return (
-    <div className="absolute inset-0 pointer-events-none p-6 md:p-10 z-10 flex flex-col justify-between">
+    <div className="absolute inset-0 pointer-events-none p-5 sm:p-7 md:p-10 z-10 flex flex-col justify-between">
       {/* TOP SECTION: Header (Left) + Controls (Right) */}
-      <div className="flex justify-between items-start w-full gap-4">
+      <div className="flex justify-between items-start w-full gap-3">
         {/* Header (Top Left) */}
         <div
-          className={`flex flex-col items-start gap-2 transition-opacity duration-1000 ${
+          className={`flex flex-col items-start gap-1.5 sm:gap-2 min-w-0 transition-opacity duration-1000 ${
             isRideMode ? "opacity-0" : "opacity-100"
           }`}
         >
           <h1
-            className="text-2xl md:text-4xl font-bold tracking-[0.18em]"
+            className="text-xl sm:text-3xl md:text-4xl font-bold tracking-[0.15em] whitespace-nowrap"
             style={{
               fontFamily: "serif",
               background: `linear-gradient(90deg, ${themeConfig.titleGradient[0]} 0%, ${themeConfig.titleGradient[1]} 50%, ${themeConfig.titleGradient[2]} 100%)`,
@@ -116,27 +117,29 @@ const UI: React.FC = () => {
           >
             {copy.title}
           </h1>
-          <p className="text-white/80 text-[11px] md:text-xs font-light tracking-[0.2em] max-w-xs leading-relaxed">
-            {copy.subtitle}
+          <p className="text-white/80 text-[10px] sm:text-xs font-light tracking-[0.14em] sm:tracking-[0.2em] leading-relaxed">
+            {copy.subtitleLine1}
+            <br className="sm:hidden" />
+            {copy.subtitleLine2}
           </p>
         </div>
 
-        {/* Top Right Controls (Music Icon + Start/Exit Ride) */}
-        <div className="pointer-events-auto flex items-center gap-2.5">
+        {/* Top Right Controls (Start/Exit Ride + Music Icon) */}
+        <div className="pointer-events-auto flex items-center gap-2 sm:gap-2.5 shrink-0">
           {isTreeReady && !isRideMode && (
             <button
               onClick={startRide}
-              className="group flex items-center gap-2 px-4 py-2 rounded-full border bg-black/40 backdrop-blur-md hover:bg-white/10 transition-all duration-300"
+              className="group flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full border bg-black/40 backdrop-blur-md hover:bg-white/10 transition-all duration-300 whitespace-nowrap shrink-0"
               style={{ borderColor: `${accent}66` }}
             >
               <span
-                className="text-[10px] tracking-[0.2em] font-bold"
+                className="text-[10px] tracking-[0.14em] sm:tracking-[0.2em] font-bold"
                 style={{ color: accent }}
               >
                 {copy.startJourney}
               </span>
               <div
-                className="w-1.5 h-1.5 rounded-full group-hover:scale-125 transition-transform duration-300"
+                className="w-1.5 h-1.5 rounded-full shrink-0 group-hover:scale-125 transition-transform duration-300"
                 style={{
                   backgroundColor: accent,
                   boxShadow: `0 0 6px ${accent}`,
@@ -148,12 +151,12 @@ const UI: React.FC = () => {
           {isRideMode && (
             <button
               onClick={exitRide}
-              className="group flex items-center gap-2 px-4 py-2 rounded-full border border-white/20 bg-black/40 backdrop-blur-md hover:bg-white/10 transition-all duration-300"
+              className="group flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full border border-white/20 bg-black/40 backdrop-blur-md hover:bg-white/10 transition-all duration-300 whitespace-nowrap shrink-0"
             >
-              <span className="text-white/80 text-[10px] tracking-[0.2em] font-bold group-hover:text-white">
+              <span className="text-white/80 text-[10px] tracking-[0.14em] sm:tracking-[0.2em] font-bold group-hover:text-white">
                 {copy.exitRide}
               </span>
-              <div className="w-1.5 h-1.5 rounded-full bg-white/50 group-hover:bg-white transition-colors duration-300" />
+              <div className="w-1.5 h-1.5 rounded-full shrink-0 bg-white/50 group-hover:bg-white transition-colors duration-300" />
             </button>
           )}
 
@@ -161,7 +164,7 @@ const UI: React.FC = () => {
             type="button"
             onClick={handleToggleMusic}
             aria-label={copy.musicToggleAria}
-            className="group flex items-center justify-center w-9 h-9 rounded-full border bg-black/40 backdrop-blur-md hover:bg-white/10 transition-all duration-300"
+            className="group flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full border bg-black/40 backdrop-blur-md hover:bg-white/10 transition-all duration-300 shrink-0"
             style={{
               borderColor: isMusicPlaying ? `${accent}80` : "rgba(255,255,255,0.22)",
               boxShadow: isMusicPlaying ? `0 0 12px ${accent}33` : "none",
@@ -170,8 +173,8 @@ const UI: React.FC = () => {
             {isMusicPlaying ? (
               <svg
                 viewBox="0 0 24 24"
-                width="15"
-                height="15"
+                width="14"
+                height="14"
                 fill="none"
                 stroke={accent}
                 strokeWidth="2"
@@ -185,8 +188,8 @@ const UI: React.FC = () => {
             ) : (
               <svg
                 viewBox="0 0 24 24"
-                width="15"
-                height="15"
+                width="14"
+                height="14"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="2"
@@ -214,7 +217,7 @@ const UI: React.FC = () => {
         >
           <form
             onSubmit={handleSendWish}
-            className="flex items-center rounded-full px-6 py-3 border backdrop-blur-md pointer-events-auto group animate-breathe-glow"
+            className="flex items-center rounded-full px-5 sm:px-6 py-2.5 sm:py-3 border backdrop-blur-md pointer-events-auto group animate-breathe-glow"
           >
             <div
               className="absolute inset-0 rounded-full opacity-20 pointer-events-none"
@@ -230,7 +233,7 @@ const UI: React.FC = () => {
               placeholder={copy.wishPlaceholder}
               maxLength={200}
               style={{ fontFamily: "'Space Mono', monospace" }}
-              className="relative z-10 w-48 md:w-56 bg-transparent border-none outline-none text-white text-xs placeholder:text-white/40 tracking-wider"
+              className="relative z-10 w-44 sm:w-56 bg-transparent border-none outline-none text-white text-xs placeholder:text-white/40 tracking-wider"
             />
 
             <button
@@ -240,7 +243,7 @@ const UI: React.FC = () => {
                 fontFamily: "'Space Mono', monospace",
                 color: !wishText.trim() || isFlyingWish ? undefined : accent,
               }}
-              className={`relative z-10 ml-4 text-[10px] font-bold tracking-widest uppercase transition-all duration-300 ${
+              className={`relative z-10 ml-3 sm:ml-4 text-[10px] font-bold tracking-widest uppercase transition-all duration-300 whitespace-nowrap ${
                 !wishText.trim() || isFlyingWish
                   ? "text-white/20 cursor-not-allowed"
                   : "hover:scale-110 cursor-pointer"

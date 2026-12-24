@@ -33,7 +33,8 @@ const CameraRig: React.FC = () => {
   const { camera, gl, size } = useThree();
   const aspect = size.width / Math.max(1, size.height);
   const isMobilePortrait = aspect < 0.8;
-  const overviewZ = isMobilePortrait ? 58 : 50;
+  const overviewZ = isMobilePortrait ? 48.0 : 41.5;
+  const overviewY = isMobilePortrait ? 8.3 : 7.2;
 
   const rideStartTime = useRef<number | null>(null);
   const prepareStartTime = useRef<number | null>(null);
@@ -241,9 +242,9 @@ const CameraRig: React.FC = () => {
   useEffect(() => {
     if (treeState === TreeMorphState.RIDE_FIREWORK && controlsRef.current) {
       controlsRef.current.enabled = false;
-      controlsRef.current.setLookAt(0, 8.5, overviewZ, 0, 0, 0, true);
+      controlsRef.current.setLookAt(0, overviewY, overviewZ, 0, 0, 0, true);
     }
-  }, [treeState, overviewZ]);
+  }, [treeState, overviewY, overviewZ]);
 
   // Exit / Reset to TREE_SHAPE
   useEffect(() => {
@@ -253,9 +254,9 @@ const CameraRig: React.FC = () => {
       prepareStartTime.current = null;
       fireworkStartTime.current = null;
       ribbonFinishTime.current = null;
-      controlsRef.current.setLookAt(0, 8.5, overviewZ, 0, 0, 0, true);
+      controlsRef.current.setLookAt(0, overviewY, overviewZ, 0, 0, 0, true);
     }
-  }, [treeState, overviewZ]);
+  }, [treeState, overviewY, overviewZ]);
 
   useFrame((state, delta) => {
     // === OPENING PHASE 1: 7s SMOOTH ASSEMBLY ===
