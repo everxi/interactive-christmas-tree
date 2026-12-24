@@ -11,6 +11,10 @@ import CameraRig from './CameraRig';
 import { THEMES } from '../constants';
 import { useStore } from '../store';
 
+// Self-hosted HDR environment so the scene does not depend on an overseas
+// CDN (raw.githack.com) at runtime.
+const ENVIRONMENT_HDR = `${import.meta.env.BASE_URL || "/"}static/env/potsdamer_platz_1k.hdr`;
+
 const ResponsiveCamera: React.FC = () => {
   const { size } = useThree();
   const aspect = size.width / Math.max(1, size.height);
@@ -82,7 +86,7 @@ const Scene: React.FC = () => {
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       </EffectComposer>
       
-      <Environment preset="city" />
+      <Environment files={ENVIRONMENT_HDR} />
     </Canvas>
   );
 };
