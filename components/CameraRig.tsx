@@ -1,7 +1,7 @@
 import React, { useRef, useEffect, useCallback } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { CameraControls } from "@react-three/drei";
+import { CameraControls, CameraControlsImpl } from "@react-three/drei";
 import { snowDynamics, useStore } from "../store";
 import { TreeMorphState } from "../types";
 import { DURATIONS, TREE_CONFIG } from "../constants";
@@ -21,6 +21,45 @@ const STAR_WORLD_Y = TREE_CONFIG.treeHeight / 2 + 0.25 - 2; // 7.25
 // Only the look target changes; the camera position path is untouched.
 const OPENING_PITCH_START_DEG = 12;
 const OPENING_PITCH_END_DEG = 12;
+
+// Morph progress change per pixel of two-finger pinch distance (mobile).
+const MORPH_PINCH_SENSITIVITY = 0.002;
+
+// Keep one-finger rotation, but take over the two-finger gesture for
+// scatter/gather so CameraControls no longer zooms/trucks on touch screens.
+const CAMERA_CONTROL_TOUCHES = {
+  one: CameraControlsImpl.ACTION.TOUCH_ROTATE,
+  two: CameraControlsImpl.ACTION.NONE,
+  three: CameraControlsImpl.ACTION.NONE,
+};
+
+const isMorphInputBlocked = (
+  state: ReturnType<typeof useStore.getState>
+): boolean => {
+  if (state.isCameraEnabled && state.isHandDetected) return true;
+  if (state.showcasedPhotoIndex !== null) return true;
+  return (
+    state.treeState === TreeMorphState.INTRO_MORPH ||
+    state.treeState === TreeMorphState.INTRO_RIBBON ||
+    state.treeState === TreeMorphState.RIDE ||
+    state.treeState === TreeMorphState.RIDE_RIBBON ||
+    state.treeState === TreeMorphState.RIDE_FIREWORK ||
+    state.treeState === TreeMorphState.RIDE_PREPARE
+  );
+};
+
+const applyMorphDelta = (delta: number) => {
+  const state = useStore.getState();
+  if (isMorphInputBlocked(state)) return;
+  const next = Math.max(0, Math.min(1, state.morphProgress + delta));
+  state.setMorphProgress(next);
+
+  if (next < 0.1 && state.treeState !== TreeMorphState.SCATTERED) {
+    state.setTreeState(TreeMorphState.SCATTERED);
+  } else if (next > 0.5 && state.treeState === TreeMorphState.SCATTERED) {
+    state.setTreeState(TreeMorphState.TREE_SHAPE);
+  }
+};
 
 const CameraRig: React.FC = () => {
   const controlsRef = useRef<CameraControls>(null);
@@ -139,35 +178,90 @@ const CameraRig: React.FC = () => {
   useEffect(() => {
     const handleWheel = (e: WheelEvent) => {
       const state = useStore.getState();
-      if (state.isCameraEnabled && state.isHandDetected) return;
-
-      if (
-        state.treeState === TreeMorphState.INTRO_MORPH ||
-        state.treeState === TreeMorphState.INTRO_RIBBON ||
-        state.treeState === TreeMorphState.RIDE ||
-        state.treeState === TreeMorphState.RIDE_RIBBON ||
-        state.treeState === TreeMorphState.RIDE_FIREWORK ||
-        state.treeState === TreeMorphState.RIDE_PREPARE
-      ) {
-        return;
-      }
-
-      const delta = e.deltaY * 0.0015;
-      const current = state.morphProgress;
-      const next = Math.max(0, Math.min(1, current + delta));
-
-      state.setMorphProgress(next);
-
-      if (next < 0.1 && state.treeState !== TreeMorphState.SCATTERED) {
-        state.setTreeState(TreeMorphState.SCATTERED);
-      } else if (next > 0.5 && state.treeState === TreeMorphState.SCATTERED) {
-        state.setTreeState(TreeMorphState.TREE_SHAPE);
-      }
+      if (isMorphInputBlocked(state)) return;
+      applyMorphDelta(e.deltaY * 0.0015);
     };
 
     const domElement = gl.domElement;
     domElement.addEventListener("wheel", handleWheel, { passive: true });
     return () => domElement.removeEventListener("wheel", handleWheel);
+  }, [gl]);
+
+  // Two-finger pinch on touch screens mirrors the desktop wheel:
+  // spreading fingers apart scatters the particles, pinching together gathers them.
+  useEffect(() => {
+    const domElement = gl.domElement;
+    const activePointers = new Map<number, { x: number; y: number }>();
+    let lastPinchDistance: number | null = null;
+
+    const getPinchDistance = (): number | null => {
+      if (activePointers.size !== 2) return null;
+      const points = Array.from(activePointers.values());
+      return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+    };
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") return;
+      activePointers.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+      });
+      lastPinchDistance =
+        activePointers.size === 2 ? getPinchDistance() : null;
+    };
+
+    const handlePointerMove = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") return;
+      const pointer = activePointers.get(event.pointerId);
+      if (!pointer) return;
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+
+      if (activePointers.size !== 2) return;
+      const state = useStore.getState();
+      const distance = getPinchDistance();
+      if (distance === null) return;
+      if (isMorphInputBlocked(state)) {
+        lastPinchDistance = distance;
+        return;
+      }
+      if (lastPinchDistance !== null) {
+        const distanceDelta = distance - lastPinchDistance;
+        if (distanceDelta !== 0) {
+          applyMorphDelta(-distanceDelta * MORPH_PINCH_SENSITIVITY);
+        }
+      }
+      lastPinchDistance = distance;
+    };
+
+    const handlePointerEnd = (event: PointerEvent) => {
+      if (!activePointers.has(event.pointerId)) return;
+      activePointers.delete(event.pointerId);
+      lastPinchDistance =
+        activePointers.size === 2 ? getPinchDistance() : null;
+    };
+
+    const cancelPinch = () => {
+      activePointers.clear();
+      lastPinchDistance = null;
+    };
+
+    domElement.addEventListener("pointerdown", handlePointerDown, {
+      passive: true,
+    });
+    domElement.addEventListener("pointermove", handlePointerMove, {
+      passive: true,
+    });
+    domElement.addEventListener("pointerup", handlePointerEnd);
+    domElement.addEventListener("pointercancel", handlePointerEnd);
+    window.addEventListener("blur", cancelPinch);
+    return () => {
+      domElement.removeEventListener("pointerdown", handlePointerDown);
+      domElement.removeEventListener("pointermove", handlePointerMove);
+      domElement.removeEventListener("pointerup", handlePointerEnd);
+      domElement.removeEventListener("pointercancel", handlePointerEnd);
+      window.removeEventListener("blur", cancelPinch);
+    };
   }, [gl]);
 
   // Keyboard Controls (Horizontal rotation preserved; vertical disabled when gathered)
@@ -400,6 +494,17 @@ const CameraRig: React.FC = () => {
 
     // === INTERACTIVE MODE ===
     if (controlsRef.current) {
+      const store = useStore.getState();
+      if (store.showcasedPhotoIndex !== null) {
+        // A photo is popped out for viewing: hold the current static view.
+        if (controlsRef.current.enabled) {
+          controlsRef.current.enabled = false;
+        }
+        snowDynamics.isRotating = false;
+        prevAzimuthRef.current = controlsRef.current.azimuthAngle;
+        return;
+      }
+
       if (!controlsRef.current.enabled) controlsRef.current.enabled = true;
 
       const currentAz = controlsRef.current.azimuthAngle;
@@ -411,7 +516,6 @@ const CameraRig: React.FC = () => {
       }
       prevAzimuthRef.current = currentAz;
 
-      const store = useStore.getState();
       if (
         isCameraEnabled &&
         store.isHandDetected &&
@@ -436,6 +540,7 @@ const CameraRig: React.FC = () => {
       maxDistance={75}
       smoothTime={1.0}
       dollySpeed={0.5}
+      touches={CAMERA_CONTROL_TOUCHES}
     />
   );
 };

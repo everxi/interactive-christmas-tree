@@ -12,7 +12,7 @@ const buildPhotoUrl = (filename: string): string => {
   return `${base}static/photos/${encodeURIComponent(filename)}`;
 };
 
-// Ride-time Polaroid showcase timing (seconds) and framing limits.
+// Click-to-showcase Polaroid timing (seconds) and framing limits.
 const SHOWCASE_DISTANCE = 4.2;
 const SHOWCASE_POP_SECONDS = 0.45;
 const SHOWCASE_HOLD_SECONDS = 2.0;
@@ -377,8 +377,13 @@ const MovingGroup: React.FC<{
 
   const handlePhotoClick = (event: { stopPropagation: () => void }) => {
     const store = useStore.getState();
-    if (store.treeState !== TreeMorphState.RIDE) return;
     if (store.showcasedPhotoIndex !== null) return;
+    const state = store.treeState;
+    const canShowcase =
+      state === TreeMorphState.RIDE ||
+      state === TreeMorphState.TREE_SHAPE ||
+      state === TreeMorphState.SCATTERED;
+    if (!canShowcase) return;
     event.stopPropagation();
     store.setShowcasedPhotoIndex(item.id);
   };
