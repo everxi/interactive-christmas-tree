@@ -5,11 +5,24 @@ import * as THREE from "three";
 import { getRandomSpherePoint } from "../../utils/geometry";
 import { TREE_CONFIG, THEMES, STATIC_PHOTO_FILES } from "../../constants";
 import { useStore } from "../../store";
+import { TreeMorphState } from "../../types";
 
 const buildPhotoUrl = (filename: string): string => {
   const base = import.meta.env.BASE_URL || "/";
   return `${base}static/photos/${encodeURIComponent(filename)}`;
 };
+
+// Ride-time Polaroid showcase timing (seconds) and framing limits.
+const SHOWCASE_DISTANCE = 4.2;
+const SHOWCASE_POP_SECONDS = 0.45;
+const SHOWCASE_HOLD_SECONDS = 2.0;
+const SHOWCASE_RETURN_SECONDS = 0.6;
+const SHOWCASE_MAX_HEIGHT_FRACTION = 0.72;
+const SHOWCASE_MAX_WIDTH_FRACTION = 0.78;
+
+const easeOutCubic = (t: number): number => 1 - Math.pow(1 - t, 3);
+const easeInOutCubic = (t: number): number =>
+  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
 // --- Single Polaroid Component ---
 const PolaroidFrame: React.FC<{
@@ -248,8 +261,108 @@ const MovingGroup: React.FC<{
     return !!img && img.width > img.height;
   }, [texture]);
 
-  useFrame(() => {
-    if (!groupRef.current) return;
+  const showcaseStartRef = useRef<number | null>(null);
+  const anchorPosRef = useRef(new THREE.Vector3());
+  const anchorQuatRef = useRef(new THREE.Quaternion());
+  const anchorScaleRef = useRef(item.baseScale);
+  const displayPosRef = useRef(new THREE.Vector3());
+  const displayQuatRef = useRef(new THREE.Quaternion());
+  const displayScaleRef = useRef(item.baseScale);
+
+  useFrame((state) => {
+    const group = groupRef.current;
+    if (!group) return;
+    const activeIndex = useStore.getState().showcasedPhotoIndex;
+
+    if (activeIndex === item.id) {
+      if (showcaseStartRef.current === null) {
+        showcaseStartRef.current = state.clock.elapsedTime;
+        anchorPosRef.current.copy(group.position);
+        anchorQuatRef.current.copy(group.quaternion);
+        anchorScaleRef.current = group.scale.x;
+
+        // The flight is held while a photo is out, so this camera-facing pose
+        // stays fixed: pop to screen center, hold, then slide back to the anchor.
+        const cam = state.camera as THREE.PerspectiveCamera;
+        const parent = group.parent;
+        if (parent) {
+          parent.updateWorldMatrix(true, false);
+
+          const cameraPos = cam.getWorldPosition(new THREE.Vector3());
+          const cameraDir = cam.getWorldDirection(new THREE.Vector3());
+          const worldTarget = cameraPos.addScaledVector(cameraDir, SHOWCASE_DISTANCE);
+          displayPosRef.current.copy(parent.worldToLocal(worldTarget));
+
+          // Null-out the frame's resting tilt so the photo faces the camera.
+          const parentWorldQuat = parent.getWorldQuaternion(new THREE.Quaternion());
+          const innerBaseQuat = new THREE.Quaternion().setFromEuler(item.rotation);
+          const cameraQuat = cam.getWorldQuaternion(new THREE.Quaternion());
+          displayQuatRef.current
+            .copy(parentWorldQuat)
+            .invert()
+            .multiply(cameraQuat)
+            .multiply(innerBaseQuat.invert());
+
+          const parentScale = parent.getWorldScale(new THREE.Vector3()).x || 1;
+          const frameWidth = isLandscape ? 1.0 : 0.8;
+          const frameHeight = isLandscape ? 0.8 : 1.0;
+          const visibleHeight =
+            2 * SHOWCASE_DISTANCE * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
+          const visibleWidth = visibleHeight * cam.aspect;
+          const worldScale = Math.min(
+            (visibleHeight * SHOWCASE_MAX_HEIGHT_FRACTION) / frameHeight,
+            (visibleWidth * SHOWCASE_MAX_WIDTH_FRACTION) / frameWidth
+          );
+          displayScaleRef.current = worldScale / parentScale;
+        }
+      }
+
+      const elapsed = state.clock.elapsedTime - showcaseStartRef.current;
+      const popEnd = SHOWCASE_POP_SECONDS;
+      const holdEnd = popEnd + SHOWCASE_HOLD_SECONDS;
+      const returnEnd = holdEnd + SHOWCASE_RETURN_SECONDS;
+
+      if (elapsed >= returnEnd) {
+        group.position.copy(anchorPosRef.current);
+        group.quaternion.copy(anchorQuatRef.current);
+        group.scale.setScalar(anchorScaleRef.current);
+        showcaseStartRef.current = null;
+        useStore.getState().setShowcasedPhotoIndex(null);
+        return;
+      }
+
+      if (elapsed < popEnd) {
+        const a = easeOutCubic(elapsed / popEnd);
+        group.position.lerpVectors(anchorPosRef.current, displayPosRef.current, a);
+        group.quaternion.slerpQuaternions(
+          anchorQuatRef.current,
+          displayQuatRef.current,
+          a
+        );
+        group.scale.setScalar(
+          THREE.MathUtils.lerp(anchorScaleRef.current, displayScaleRef.current, a)
+        );
+      } else if (elapsed < holdEnd) {
+        group.position.copy(displayPosRef.current);
+        group.quaternion.copy(displayQuatRef.current);
+        group.scale.setScalar(displayScaleRef.current);
+      } else {
+        const a = easeInOutCubic((elapsed - holdEnd) / SHOWCASE_RETURN_SECONDS);
+        group.position.lerpVectors(displayPosRef.current, anchorPosRef.current, a);
+        group.quaternion.slerpQuaternions(
+          displayQuatRef.current,
+          anchorQuatRef.current,
+          a
+        );
+        group.scale.setScalar(
+          THREE.MathUtils.lerp(displayScaleRef.current, anchorScaleRef.current, a)
+        );
+      }
+      return;
+    }
+
+    // Normal in-tree behavior (also restores the photo if a showcase is cancelled).
+    showcaseStartRef.current = null;
     const t = ease(morphProgress);
 
     // Position
@@ -259,10 +372,19 @@ const MovingGroup: React.FC<{
     // FIXED: Kept constant scale so they don't shrink when scattered
     const s = item.baseScale;
     groupRef.current.scale.setScalar(s);
+    groupRef.current.quaternion.identity();
   });
 
+  const handlePhotoClick = (event: { stopPropagation: () => void }) => {
+    const store = useStore.getState();
+    if (store.treeState !== TreeMorphState.RIDE) return;
+    if (store.showcasedPhotoIndex !== null) return;
+    event.stopPropagation();
+    store.setShowcasedPhotoIndex(item.id);
+  };
+
   return (
-    <group ref={groupRef}>
+    <group ref={groupRef} onClick={handlePhotoClick}>
       <PolaroidFrame
         position={new THREE.Vector3(0, 0, 0)} // Local zero
         rotation={item.rotation}

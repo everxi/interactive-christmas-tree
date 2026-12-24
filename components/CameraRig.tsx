@@ -17,6 +17,11 @@ const smoothstep = (edge0: number, edge1: number, x: number): number => {
 // World-space center of the tree-top Star (Tree group is at y = -2)
 const STAR_WORLD_Y = TREE_CONFIG.treeHeight / 2 + 0.25 - 2; // 7.25
 
+// Gaze pitch for the opening of the ride (degrees above horizontal).
+// Only the look target changes; the camera position path is untouched.
+const OPENING_PITCH_START_DEG = 12;
+const OPENING_PITCH_END_DEG = 12;
+
 const CameraRig: React.FC = () => {
   const controlsRef = useRef<CameraControls>(null);
   const {
@@ -49,7 +54,7 @@ const CameraRig: React.FC = () => {
     treeState !== TreeMorphState.SCATTERED;
 
   // Three-Act Cinematic Flight Choreography (88s flight + 2s approach = 90s total):
-  // Act 1 (~20s): Low-angle sweep around tree base looking up at the towering tree.
+  // Act 1 (~20s): Low sweep around the tree base with a mild upward gaze.
   // Act 2 (~44s): Mid-tree cruise with gentle radial breathing waves.
   // Act 3 (~24s): Spiral approach toward the Star from slightly below, holding steady 1.5s at center.
   const getSpiralFrame = useCallback(
@@ -65,8 +70,8 @@ const CameraRig: React.FC = () => {
         0.75 * smoothstep(0.7, 1.0, m);
       const angle = Math.PI / 2 + turnProgress * Math.PI * 2;
 
-      const startRadius = isMobilePortrait ? 22.0 : 17.5;
-      const midRadius = isMobilePortrait ? 15.5 : 12.2;
+      const startRadius = isMobilePortrait ? 19.0 : 15.0;
+      const midRadius = isMobilePortrait ? 13.5 : 11.0;
       const endRadius = isMobilePortrait ? 1.3 : 1.45;
 
       const baseOuter = THREE.MathUtils.lerp(
@@ -103,11 +108,26 @@ const CameraRig: React.FC = () => {
         Math.sin(angle) * radius
       );
 
-      // Look target starts at -1.5 (low-angle upward gaze) and converges onto Star center (7.25)
-      const lookY =
+      // Original look target: converges onto the Star center (7.25) from mid-flight onward.
+      const legacyLookY =
         -1.5 +
         2.7 * smoothstep(0.05, 0.5, m) +
         (STAR_WORLD_Y - 1.2) * smoothstep(0.45, 0.92, m);
+
+      // Keep the opening gaze at a gentle upward pitch instead of the old ~24° tilt.
+      // Pitch is derived from the fixed camera position so the flight path is unchanged.
+      const legacyPitch = Math.atan2(legacyLookY - camY, radius);
+      const openingPitch = THREE.MathUtils.degToRad(
+        OPENING_PITCH_START_DEG +
+          (OPENING_PITCH_END_DEG - OPENING_PITCH_START_DEG) *
+            smoothstep(0.15, 0.45, m)
+      );
+      const lookPitch = THREE.MathUtils.lerp(
+        openingPitch,
+        legacyPitch,
+        smoothstep(0.4, 0.6, m)
+      );
+      const lookY = camY + Math.tan(lookPitch) * radius;
       const target = new THREE.Vector3(0, lookY, 0);
 
       return { pos, target };
@@ -341,6 +361,12 @@ const CameraRig: React.FC = () => {
 
       if (rideStartTime.current === null) {
         rideStartTime.current = state.clock.elapsedTime;
+      }
+
+      // Hold the flight steady while a clicked Polaroid is being showcased;
+      // once it slides back, the ride resumes from the same point.
+      if (useStore.getState().showcasedPhotoIndex !== null) {
+        rideStartTime.current += delta;
       }
 
       const elapsed = state.clock.elapsedTime - rideStartTime.current;

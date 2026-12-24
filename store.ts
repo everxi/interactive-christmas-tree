@@ -3,10 +3,11 @@ import { ThemeId, TreeMorphState } from './types';
 
 // Shared 60fps-friendly mutable state for tree/ground snow accumulation & shedding
 export const snowDynamics = {
-  progress: 0,     // 0..1 linear timer progress (over 240s)
+  progress: 0,     // 0..1 linear timer progress (over 120s)
   accumulation: 0, // 0 = bare, 1 = fully snow-covered (smoothstep of progress)
   shedPulse: 0,    // 0..1 burst intensity when shaking off snow
   stillTimer: 0,   // seconds spent stationary in gathered TREE_SHAPE
+  shedding: false, // true while the post-flight snow is shaking off
   isRotating: false,
 };
 
@@ -30,6 +31,9 @@ interface AppState {
   isFlyingWish: boolean; // State to track if a wish is currently in flight
   uploadedPhotoUrls: string[];
 
+  // Polaroid showcase during the camera ride (null when no photo is out)
+  showcasedPhotoIndex: number | null;
+
   // UI Language & Theme (fixed to zh & classic)
   language: 'zh' | 'en';
   theme: ThemeId;
@@ -44,6 +48,7 @@ interface AppState {
   setGestureTarget: (x: number | null, y: number | null) => void;
   setFlyingWish: (isFlying: boolean) => void;
   setUploadedPhotoUrls: (urls: string[]) => void;
+  setShowcasedPhotoIndex: (index: number | null) => void;
   toggleLanguage: () => void;
   setTheme: (theme: ThemeId) => void;
   
@@ -74,6 +79,7 @@ export const useStore = create<AppState>((set, get) => ({
   isLastAbsorptionSpecial: false,
   isFlyingWish: false,
   uploadedPhotoUrls: [],
+  showcasedPhotoIndex: null,
   language: 'zh',
   theme: 'classic',
 
@@ -86,6 +92,7 @@ export const useStore = create<AppState>((set, get) => ({
   setGestureTarget: (x, y) => set({ gestureTargetX: x, gestureTargetY: y }),
   setFlyingWish: (isFlying) => set({ isFlyingWish: isFlying }),
   setUploadedPhotoUrls: (urls) => set({ uploadedPhotoUrls: urls }),
+  setShowcasedPhotoIndex: (index) => set({ showcasedPhotoIndex: index }),
   toggleLanguage: () => set({ language: 'zh' }),
   setTheme: () => set({ theme: 'classic' }),
 
@@ -110,6 +117,7 @@ export const useStore = create<AppState>((set, get) => ({
       gestureTargetY: null,
       isHandDetected: false,
       isFlyingWish: false,
+      showcasedPhotoIndex: null,
       isLastAbsorptionSpecial: false
     });
   },
@@ -124,24 +132,22 @@ export const useStore = create<AppState>((set, get) => ({
     const { treeState, morphProgress } = get();
     if (treeState !== TreeMorphState.TREE_SHAPE || morphProgress < 0.8) return;
 
-    if (snowDynamics.accumulation > 0.05) {
-      snowDynamics.shedPulse = 1.0;
-    }
-
     set({ 
       treeState: TreeMorphState.RIDE_RIBBON,
       ribbonProgress: 0,
       isCameraEnabled: false,
       isHandDetected: false,
       gestureTargetX: null,
-      gestureTargetY: null
+      gestureTargetY: null,
+      showcasedPhotoIndex: null
     });
   },
 
   exitRide: () => {
     set({
       treeState: TreeMorphState.TREE_SHAPE,
-      ribbonProgress: 0
+      ribbonProgress: 0,
+      showcasedPhotoIndex: null
     });
   }
 }));

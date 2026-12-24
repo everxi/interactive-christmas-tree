@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import Foliage from './Foliage';
@@ -13,7 +13,7 @@ import SheddingSnow from './SheddingSnow';
 import { snowDynamics, useStore } from '../../store';
 import { TreeMorphState } from '../../types';
 
-const FULL_SNOW_SECONDS = 120.0; // 2 minutes from start to full snow coverage
+const FULL_SNOW_SECONDS = 120.0; // 2 minutes from bare to full snow coverage
 
 const smoothstep01 = (x: number): number => {
   const t = Math.max(0, Math.min(1, x));
@@ -24,6 +24,31 @@ const ChristmasTree: React.FC = () => {
   const groupRef = useRef<THREE.Group>(null);
   const morphProgress = useStore((state) => state.morphProgress);
   const treeState = useStore((state) => state.treeState);
+  const prevTreeStateRef = useRef(treeState);
+
+  // When a ride ends (naturally or via "exit journey"), shake the accumulated
+  // snow off so the tree returns to its original colors in the static view.
+  useEffect(() => {
+    const prev = prevTreeStateRef.current;
+    if (prev === treeState) return;
+    const wasRide =
+      prev === TreeMorphState.RIDE_RIBBON ||
+      prev === TreeMorphState.RIDE_PREPARE ||
+      prev === TreeMorphState.RIDE ||
+      prev === TreeMorphState.RIDE_FIREWORK;
+    if (
+      wasRide &&
+      treeState === TreeMorphState.TREE_SHAPE &&
+      snowDynamics.accumulation > 0.001
+    ) {
+      snowDynamics.shedding = true;
+      snowDynamics.shedPulse = Math.max(
+        snowDynamics.shedPulse,
+        Math.min(1.0, snowDynamics.accumulation * 1.15)
+      );
+    }
+    prevTreeStateRef.current = treeState;
+  }, [treeState]);
 
   useFrame((_, delta) => {
     if (groupRef.current) {
@@ -33,16 +58,33 @@ const ChristmasTree: React.FC = () => {
       groupRef.current.scale.setScalar(smoothScale);
     }
 
-    // Progressive snow accumulation (4 minutes) & shedding
+    // Progressive snow accumulation (120 seconds) & shedding
+    const isRideState =
+      treeState === TreeMorphState.RIDE_RIBBON ||
+      treeState === TreeMorphState.RIDE_PREPARE ||
+      treeState === TreeMorphState.RIDE ||
+      treeState === TreeMorphState.RIDE_FIREWORK;
     const isGatheredSteady =
       treeState === TreeMorphState.TREE_SHAPE &&
       morphProgress > 0.95 &&
       !snowDynamics.isRotating;
 
-    if (isGatheredSteady) {
+    if (isRideState) {
+      // Snow keeps settling throughout the journey, at the same rate as the
+      // gathered TREE_SHAPE view, so the tree is fully covered at 120s.
+      snowDynamics.shedding = false;
+      snowDynamics.stillTimer = 0;
+      snowDynamics.progress = Math.min(
+        1.0,
+        snowDynamics.progress + delta / FULL_SNOW_SECONDS
+      );
+      snowDynamics.accumulation = smoothstep01(snowDynamics.progress);
+    } else if (isGatheredSteady && !snowDynamics.shedding) {
       snowDynamics.stillTimer += delta;
-      // Gentle 2.0s pause before snow starts settling, then 4 minutes (240s) to full coverage
-      if (snowDynamics.stillTimer > 2.0) {
+      // Gentle 2.0s pause before snow first starts settling, then 120s to
+      // full coverage. Once started (e.g. after a ride), resume immediately.
+      const settlingDelay = snowDynamics.progress > 0 ? 0 : 2.0;
+      if (snowDynamics.stillTimer > settlingDelay) {
         snowDynamics.progress = Math.min(
           1.0,
           snowDynamics.progress + delta / FULL_SNOW_SECONDS
@@ -55,13 +97,7 @@ const ChristmasTree: React.FC = () => {
         if (snowDynamics.accumulation > 0.08 && snowDynamics.shedPulse < 0.35) {
           snowDynamics.shedPulse = Math.min(1.0, snowDynamics.accumulation * 1.15);
         }
-        const decaySpeed =
-          treeState === TreeMorphState.SCATTERED ||
-          treeState === TreeMorphState.RIDE_RIBBON ||
-          treeState === TreeMorphState.RIDE_PREPARE ||
-          treeState === TreeMorphState.RIDE
-            ? 0.65
-            : 0.45;
+        const decaySpeed = treeState === TreeMorphState.SCATTERED ? 0.65 : 0.45;
         snowDynamics.accumulation = Math.max(
           0,
           snowDynamics.accumulation - delta * decaySpeed
@@ -70,6 +106,7 @@ const ChristmasTree: React.FC = () => {
       } else {
         snowDynamics.accumulation = 0;
         snowDynamics.progress = 0;
+        snowDynamics.shedding = false;
       }
     }
   });
