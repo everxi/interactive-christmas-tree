@@ -26,8 +26,8 @@ const ChristmasTree: React.FC = () => {
   const treeState = useStore((state) => state.treeState);
   const prevTreeStateRef = useRef(treeState);
 
-  // When a ride ends (naturally or via "exit journey"), shake the accumulated
-  // snow off so the tree returns to its original colors in the static view.
+  // Shake the accumulated snow off when the fireworks finale begins, or when
+  // the rider exits the journey back to the static view.
   useEffect(() => {
     const prev = prevTreeStateRef.current;
     if (prev === treeState) return;
@@ -36,9 +36,13 @@ const ChristmasTree: React.FC = () => {
       prev === TreeMorphState.RIDE_PREPARE ||
       prev === TreeMorphState.RIDE ||
       prev === TreeMorphState.RIDE_FIREWORK;
+    const fireworksStarted =
+      prev === TreeMorphState.RIDE &&
+      treeState === TreeMorphState.RIDE_FIREWORK;
+    const exitedRide =
+      wasRide && treeState === TreeMorphState.TREE_SHAPE;
     if (
-      wasRide &&
-      treeState === TreeMorphState.TREE_SHAPE &&
+      (fireworksStarted || exitedRide) &&
       snowDynamics.accumulation > 0.001
     ) {
       snowDynamics.shedding = true;
@@ -58,28 +62,50 @@ const ChristmasTree: React.FC = () => {
       groupRef.current.scale.setScalar(smoothScale);
     }
 
-    // Progressive snow accumulation (120 seconds) & shedding
-    const isRideState =
+    // Progressive snow accumulation (120 seconds) & shedding.
+    // RIDE_FIREWORK is deliberately excluded from accumulation: the finale
+    // starts by shaking the snow off.
+    const isRideAccumulating =
       treeState === TreeMorphState.RIDE_RIBBON ||
       treeState === TreeMorphState.RIDE_PREPARE ||
-      treeState === TreeMorphState.RIDE ||
-      treeState === TreeMorphState.RIDE_FIREWORK;
+      treeState === TreeMorphState.RIDE;
     const isGatheredSteady =
       treeState === TreeMorphState.TREE_SHAPE &&
       morphProgress > 0.95 &&
       !snowDynamics.isRotating;
 
-    if (isRideState) {
+    if (snowDynamics.shedding) {
+      // Shedding overrides accumulation: at ride start, at firework start,
+      // and after the rider exits the journey.
+      snowDynamics.stillTimer = 0;
+      if (snowDynamics.accumulation > 0.001) {
+        if (snowDynamics.accumulation > 0.08 && snowDynamics.shedPulse < 0.35) {
+          snowDynamics.shedPulse = Math.min(1.0, snowDynamics.accumulation * 1.15);
+        }
+        const decaySpeed =
+          treeState === TreeMorphState.SCATTERED || isRideAccumulating
+            ? 0.65
+            : 0.45;
+        snowDynamics.accumulation = Math.max(
+          0,
+          snowDynamics.accumulation - delta * decaySpeed
+        );
+        snowDynamics.progress = snowDynamics.accumulation;
+      } else {
+        snowDynamics.accumulation = 0;
+        snowDynamics.progress = 0;
+        snowDynamics.shedding = false;
+      }
+    } else if (isRideAccumulating) {
       // Snow keeps settling throughout the journey, at the same rate as the
-      // gathered TREE_SHAPE view, so the tree is fully covered at 120s.
-      snowDynamics.shedding = false;
+      // gathered TREE_SHAPE view, up to the start of the fireworks finale.
       snowDynamics.stillTimer = 0;
       snowDynamics.progress = Math.min(
         1.0,
         snowDynamics.progress + delta / FULL_SNOW_SECONDS
       );
       snowDynamics.accumulation = smoothstep01(snowDynamics.progress);
-    } else if (isGatheredSteady && !snowDynamics.shedding) {
+    } else if (isGatheredSteady) {
       snowDynamics.stillTimer += delta;
       // Gentle 2.0s pause before snow first starts settling, then 120s to
       // full coverage. Once started (e.g. after a ride), resume immediately.

@@ -132,6 +132,15 @@ export const useStore = create<AppState>((set, get) => ({
     const { treeState, morphProgress } = get();
     if (treeState !== TreeMorphState.TREE_SHAPE || morphProgress < 0.8) return;
 
+    // Shake the settled snow off as the journey starts, then let it build
+    // again from scratch during the flight.
+    if (snowDynamics.accumulation > 0.05) {
+      snowDynamics.shedPulse = 1.0;
+      snowDynamics.shedding = true;
+    } else {
+      snowDynamics.shedding = false;
+    }
+
     set({ 
       treeState: TreeMorphState.RIDE_RIBBON,
       ribbonProgress: 0,
