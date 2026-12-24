@@ -203,7 +203,6 @@ export const CrystalSnowMaterial = shaderMaterial(
   {
     uTime: 0,
     uPixelRatio: 1,
-    uOpacityMultiplier: 1,
   },
   `
     uniform float uTime;
@@ -228,7 +227,6 @@ export const CrystalSnowMaterial = shaderMaterial(
   `
     varying float vAngle;
     varying float vOpacity;
-    uniform float uOpacityMultiplier;
 
     void main() {
       vec2 uv = gl_PointCoord.xy - 0.5;
@@ -261,7 +259,7 @@ export const CrystalSnowMaterial = shaderMaterial(
 
       float crystal = clamp(max(max(spine, branch1), max(branch2, core)), 0.0, 1.0);
       float halo = pow(max(0.0, 1.0 - r), 2.8) * 0.25;
-      float alpha = (crystal * 0.92 + halo) * vOpacity * uOpacityMultiplier;
+      float alpha = (crystal * 0.92 + halo) * vOpacity;
 
       if (alpha < 0.02) discard;
 

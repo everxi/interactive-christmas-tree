@@ -7,19 +7,48 @@ import { TreeMorphState } from '../types';
 import './TreeSystem/Shaders';
 
 const CRYSTAL_COUNT = 72;
-const SNOW_REVEAL_SECONDS = 1.0;
+// Continuous time over which the opening flakes launch from above the view.
+const SNOW_STREAM_SECONDS = 2.5;
+
+// Place every flake on a random ray just above the current camera view, with
+// a launch delay expressed as extra height (speed * delay). The result is a
+// smooth stream entering from the top edge instead of a full-screen fade-in.
+const spawnSnowAboveView = (
+  camera: THREE.PerspectiveCamera,
+  positions: Float32Array,
+  speeds: Float32Array,
+  count: number
+) => {
+  camera.updateMatrixWorld();
+  camera.updateProjectionMatrix();
+  const origin = camera.getWorldPosition(new THREE.Vector3());
+  const ray = new THREE.Vector3();
+
+  for (let i = 0; i < count; i++) {
+    const ndcX = (Math.random() * 2 - 1) * 1.05;
+    const distance = 15 + Math.random() * 60;
+    ray.set(ndcX, 1.0, 0.5).unproject(camera).sub(origin).normalize();
+
+    const topX = origin.x + ray.x * distance;
+    const topY = origin.y + ray.y * distance;
+    const topZ = origin.z + ray.z * distance;
+    const delay = Math.random() * SNOW_STREAM_SECONDS;
+
+    positions[i * 3] = topX;
+    positions[i * 3 + 1] = topY + speeds[i] * delay;
+    positions[i * 3 + 2] = topZ;
+  }
+};
 
 const Snow: React.FC = () => {
   const count = 2000;
   const mesh = useRef<THREE.Points>(null);
   const crystalMesh = useRef<THREE.Points>(null);
   const groupRef = useRef<THREE.Group>(null);
-  const dotsMatRef = useRef<THREE.PointsMaterial>(null);
   // @ts-ignore
   const crystalMatRef = useRef<THREE.ShaderMaterial>(null);
   const simulatedTime = useRef(0);
   const hasStartedRef = useRef(false);
-  const revealRef = useRef(0);
   const theme = useStore((state) => state.theme);
   const snowColor = THEMES[theme].snow;
 
@@ -79,23 +108,29 @@ const Snow: React.FC = () => {
     const morphProgress = store.morphProgress;
     const isFlyingWish = store.isFlyingWish;
 
-    // Keep the ambient snowfall out of the tree-assembly intro. It fades in
-    // only once the ribbon particles begin wrapping around the finished tree.
+    // Keep the ambient snowfall out of the tree-assembly intro. Once the
+    // ribbon particles begin wrapping, launch a stream of flakes from above
+    // the current camera view so the snow falls in from the top edge.
     if (!hasStartedRef.current) {
       if (store.treeState === TreeMorphState.INTRO_MORPH) return;
       hasStartedRef.current = true;
-      revealRef.current = 0;
       if (groupRef.current) groupRef.current.visible = true;
+      spawnSnowAboveView(
+        state.camera as THREE.PerspectiveCamera,
+        positions,
+        speeds,
+        count
+      );
+      spawnSnowAboveView(
+        state.camera as THREE.PerspectiveCamera,
+        crystalData.positions,
+        crystalData.speeds,
+        CRYSTAL_COUNT
+      );
     }
     if (groupRef.current && !groupRef.current.visible) {
       groupRef.current.visible = true;
     }
-    revealRef.current = Math.min(
-      1,
-      revealRef.current + delta / SNOW_REVEAL_SECONDS
-    );
-    const reveal = revealRef.current;
-    if (dotsMatRef.current) dotsMatRef.current.opacity = 0.8 * reveal;
 
     const targetSpeed = isFlyingWish ? 0.05 : 1.0;
     const currentSpeed = mesh.current?.userData.speed ?? 1.0;
@@ -144,7 +179,6 @@ const Snow: React.FC = () => {
     if (crystalMatRef.current) {
       crystalMatRef.current.uniforms.uTime.value = t;
       crystalMatRef.current.uniforms.uPixelRatio.value = state.viewport.dpr;
-      crystalMatRef.current.uniforms.uOpacityMultiplier.value = reveal;
     }
   });
 
@@ -160,11 +194,10 @@ const Snow: React.FC = () => {
           />
         </bufferGeometry>
         <pointsMaterial
-          ref={dotsMatRef}
           color={snowColor}
           size={0.2}
           transparent
-          opacity={0}
+          opacity={0.8}
           sizeAttenuation={true}
           depthWrite={false}
           blending={THREE.AdditiveBlending}
