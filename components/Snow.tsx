@@ -7,36 +7,58 @@ import { TreeMorphState } from '../types';
 import './TreeSystem/Shaders';
 
 const CRYSTAL_COUNT = 72;
-// Continuous time over which the opening flakes launch from above the view.
-const SNOW_STREAM_SECONDS = 2.5;
 
-// Place every flake on a random ray just above the current camera view, with
-// a launch delay expressed as extra height (speed * delay). The result is a
-// smooth stream entering from the top edge instead of a full-screen fade-in.
-const spawnSnowAboveView = (
+// Height at which a vertical line through (x, z) crosses the top edge of the
+// camera view. Used only once, when the opening snow is staged above the view.
+const getViewTopY = (
+  camera: THREE.PerspectiveCamera,
+  x: number,
+  z: number,
+  probe: THREE.Vector3
+): number => {
+  let low = -20;
+  let high = 60;
+  for (let i = 0; i < 24; i++) {
+    const mid = (low + high) / 2;
+    probe.set(x, mid, z).project(camera);
+    if (probe.y > 1) {
+      high = mid;
+    } else {
+      low = mid;
+    }
+  }
+  return (low + high) / 2;
+};
+
+// Stage the opening flakes in the strip between the top edge of the camera
+// view and their regular wrap height. This is a slice of the normal steady
+// falling cycle: same flakes, speeds and spatial density as later snowfall,
+// just held above the screen so they stream in from the top at natural speed.
+// A flake's position in the strip is its age, so the top fills first and the
+// snow front moves down smoothly with no dense pulse and no fade-in.
+const resetSnowForOpening = (
   camera: THREE.PerspectiveCamera,
   positions: Float32Array,
-  speeds: Float32Array,
-  count: number
+  count: number,
+  width: number,
+  depth: number,
+  baseY: number,
+  heightSpread: number
 ) => {
   camera.updateMatrixWorld();
   camera.updateProjectionMatrix();
-  const origin = camera.getWorldPosition(new THREE.Vector3());
-  const ray = new THREE.Vector3();
-
+  const probe = new THREE.Vector3();
   for (let i = 0; i < count; i++) {
-    const ndcX = (Math.random() * 2 - 1) * 1.05;
-    const distance = 15 + Math.random() * 60;
-    ray.set(ndcX, 1.0, 0.5).unproject(camera).sub(origin).normalize();
-
-    const topX = origin.x + ray.x * distance;
-    const topY = origin.y + ray.y * distance;
-    const topZ = origin.z + ray.z * distance;
-    const delay = Math.random() * SNOW_STREAM_SECONDS;
-
-    positions[i * 3] = topX;
-    positions[i * 3 + 1] = topY + speeds[i] * delay;
-    positions[i * 3 + 2] = topZ;
+    const x = (Math.random() - 0.5) * width;
+    const z = (Math.random() - 0.5) * depth;
+    const wrapY = baseY + Math.random() * heightSpread;
+    const viewTopY = Math.min(
+      wrapY,
+      getViewTopY(camera, x, z, probe)
+    );
+    positions[i * 3] = x;
+    positions[i * 3 + 1] = viewTopY + Math.random() * (wrapY - viewTopY);
+    positions[i * 3 + 2] = z;
   }
 };
 
@@ -109,23 +131,30 @@ const Snow: React.FC = () => {
     const isFlyingWish = store.isFlyingWish;
 
     // Keep the ambient snowfall out of the tree-assembly intro. Once the
-    // ribbon particles begin wrapping, launch a stream of flakes from above
-    // the current camera view so the snow falls in from the top edge.
+    // ribbon particles begin wrapping, stage every flake in the strip above
+    // the view so the top of the screen starts snowing at the normal rate.
     if (!hasStartedRef.current) {
       if (store.treeState === TreeMorphState.INTRO_MORPH) return;
       hasStartedRef.current = true;
       if (groupRef.current) groupRef.current.visible = true;
-      spawnSnowAboveView(
+      // Same spawn ranges as the regular wrap logic below.
+      resetSnowForOpening(
         state.camera as THREE.PerspectiveCamera,
         positions,
-        speeds,
-        count
+        count,
+        100,
+        60,
+        40,
+        15
       );
-      spawnSnowAboveView(
+      resetSnowForOpening(
         state.camera as THREE.PerspectiveCamera,
         crystalData.positions,
-        crystalData.speeds,
-        CRYSTAL_COUNT
+        CRYSTAL_COUNT,
+        76,
+        48,
+        35,
+        10
       );
     }
     if (groupRef.current && !groupRef.current.visible) {
