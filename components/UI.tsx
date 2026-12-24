@@ -1,8 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
 import { TreeMorphState } from "../types";
 import { saveWish } from "../utils/wishes";
 import { THEMES } from "../constants";
+
+// How long the wish bar stays visible after the last pointer/keyboard activity.
+const WISH_BAR_IDLE_MS = 3500;
 
 const UI: React.FC = () => {
   const {
@@ -17,6 +20,9 @@ const UI: React.FC = () => {
 
   const [wishText, setWishText] = useState("");
   const [isMusicPlaying, setIsMusicPlaying] = useState(false);
+  const [isWishBarVisible, setIsWishBarVisible] = useState(false);
+  const wishFocusedRef = useRef(false);
+  const wishHideTimerRef = useRef<number | null>(null);
   const themeConfig = THEMES[theme];
   const accent = themeConfig.uiAccent;
 
@@ -94,6 +100,75 @@ const UI: React.FC = () => {
     treeState === TreeMorphState.RIDE_FIREWORK;
 
   const isTreeReady = morphProgress > 0.8 && !isIntroMode;
+  const isWishReady = isTreeReady && !isRideMode;
+  const isWishReadyRef = useRef(isWishReady);
+  isWishReadyRef.current = isWishReady;
+  const showWishBar = isWishReady && isWishBarVisible;
+
+  const clearWishHideTimer = () => {
+    if (wishHideTimerRef.current !== null) {
+      window.clearTimeout(wishHideTimerRef.current);
+      wishHideTimerRef.current = null;
+    }
+  };
+
+  const scheduleWishHide = () => {
+    clearWishHideTimer();
+    wishHideTimerRef.current = window.setTimeout(() => {
+      wishHideTimerRef.current = null;
+      if (!wishFocusedRef.current) {
+        setIsWishBarVisible(false);
+      }
+    }, WISH_BAR_IDLE_MS);
+  };
+
+  const wakeWishBar = () => {
+    if (!isWishReadyRef.current) return;
+    setIsWishBarVisible(true);
+    scheduleWishHide();
+  };
+
+  // Static view starts with the wish bar hidden. On desktop, mouse/pen motion
+  // wakes it; on touch devices, a tap (pointerdown) wakes it. Keyboard input
+  // also counts as activity. After a few idle seconds it fades back out.
+  useEffect(() => {
+    if (!isWishReady) {
+      clearWishHideTimer();
+      wishFocusedRef.current = false;
+      setIsWishBarVisible(false);
+      return;
+    }
+
+    const handlePointerMove = (event: PointerEvent) => {
+      if (event.pointerType === "mouse" || event.pointerType === "pen") {
+        wakeWishBar();
+      }
+    };
+    const handlePointerDown = () => wakeWishBar();
+    const handleKeyDown = () => wakeWishBar();
+
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    window.addEventListener("pointerdown", handlePointerDown, { passive: true });
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeyDown);
+      clearWishHideTimer();
+    };
+  }, [isWishReady]);
+
+  const handleWishFormFocus = () => {
+    wishFocusedRef.current = true;
+    clearWishHideTimer();
+    setIsWishBarVisible(true);
+  };
+
+  const handleWishFormBlur = (event: React.FocusEvent<HTMLFormElement>) => {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    wishFocusedRef.current = false;
+    if (isWishReadyRef.current) scheduleWishHide();
+  };
 
   return (
     <div className="absolute inset-0 pointer-events-none p-5 sm:p-7 md:p-10 z-10 flex flex-col justify-between">
@@ -209,15 +284,18 @@ const UI: React.FC = () => {
       {/* BOTTOM UI: Wish Input (Centered) */}
       <div className="wish-dock relative w-full flex items-end justify-center">
         <div
+          aria-hidden={!showWishBar}
           className={`transition-all duration-1000 transform ${
-            isTreeReady && !isRideMode
-              ? "opacity-100 translate-y-0"
+            showWishBar
+              ? "opacity-100 translate-y-0 pointer-events-auto"
               : "opacity-0 translate-y-10 pointer-events-none"
           }`}
         >
           <form
             onSubmit={handleSendWish}
-            className="flex items-center rounded-full px-5 sm:px-6 py-2.5 sm:py-3 border backdrop-blur-md pointer-events-auto group animate-breathe-glow"
+            onFocus={handleWishFormFocus}
+            onBlur={handleWishFormBlur}
+            className="flex items-center rounded-full px-5 sm:px-6 py-2.5 sm:py-3 border backdrop-blur-md group animate-breathe-glow"
           >
             <div
               className="absolute inset-0 rounded-full opacity-20 pointer-events-none"
@@ -232,6 +310,7 @@ const UI: React.FC = () => {
               onChange={(e) => setWishText(e.target.value)}
               placeholder={copy.wishPlaceholder}
               maxLength={200}
+              tabIndex={showWishBar ? 0 : -1}
               style={{ fontFamily: "'Space Mono', monospace" }}
               className="relative z-10 w-44 sm:w-56 bg-transparent border-none outline-none text-white text-xs placeholder:text-white/40 tracking-wider"
             />
@@ -239,6 +318,7 @@ const UI: React.FC = () => {
             <button
               type="submit"
               disabled={!wishText.trim() || isFlyingWish}
+              tabIndex={showWishBar ? 0 : -1}
               style={{
                 fontFamily: "'Space Mono', monospace",
                 color: !wishText.trim() || isFlyingWish ? undefined : accent,

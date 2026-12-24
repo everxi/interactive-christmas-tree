@@ -38,7 +38,7 @@ const CameraRig: React.FC = () => {
   const { camera, gl, size } = useThree();
   const aspect = size.width / Math.max(1, size.height);
   const isMobilePortrait = aspect < 0.8;
-  const overviewZ = isMobilePortrait ? 48.0 : 41.5;
+  const overviewZ = isMobilePortrait ? 48.0 : 45.5;
   const overviewY = isMobilePortrait ? 8.3 : 7.2;
 
   const rideStartTime = useRef<number | null>(null);

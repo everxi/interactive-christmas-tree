@@ -16,7 +16,7 @@ const ResponsiveCamera: React.FC = () => {
   const aspect = size.width / Math.max(1, size.height);
   const isMobilePortrait = aspect < 0.8;
   const fov = isMobilePortrait ? 48 : 40;
-  const initialZ = isMobilePortrait ? 48.0 : 41.5;
+  const initialZ = isMobilePortrait ? 48.0 : 45.5;
   const initialY = isMobilePortrait ? 8.3 : 7.2;
 
   return <PerspectiveCamera makeDefault position={[0, initialY, initialZ]} fov={fov} />;
