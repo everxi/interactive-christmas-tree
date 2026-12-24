@@ -71,3 +71,18 @@ video {
 .animate-breathe-glow {
   animation: breathe-glow 4s ease-in-out infinite;
 }
+
+/*
+ * On phones/tablets Netlify injects a "Powered by Netlify" badge into the
+ * bottom-right corner, above the page content. Keep the wish bar lifted
+ * clear of it (and of the iOS home indicator) below desktop widths.
+ */
+.wish-dock {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@media (max-width: 1023px) {
+  .wish-dock {
+    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+}

@@ -207,7 +207,7 @@ const UI: React.FC = () => {
       </div>
 
       {/* BOTTOM UI: Wish Input (Centered) */}
-      <div className="relative w-full flex items-end justify-center pb-2">
+      <div className="wish-dock relative w-full flex items-end justify-center">
         <div
           className={`transition-all duration-1000 transform ${
             isTreeReady && !isRideMode
