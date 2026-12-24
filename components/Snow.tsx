@@ -3,17 +3,23 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { THEMES } from '../constants';
 import { useStore } from '../store';
+import { TreeMorphState } from '../types';
 import './TreeSystem/Shaders';
 
 const CRYSTAL_COUNT = 72;
+const SNOW_REVEAL_SECONDS = 1.0;
 
 const Snow: React.FC = () => {
   const count = 2000;
   const mesh = useRef<THREE.Points>(null);
   const crystalMesh = useRef<THREE.Points>(null);
+  const groupRef = useRef<THREE.Group>(null);
+  const dotsMatRef = useRef<THREE.PointsMaterial>(null);
   // @ts-ignore
   const crystalMatRef = useRef<THREE.ShaderMaterial>(null);
   const simulatedTime = useRef(0);
+  const hasStartedRef = useRef(false);
+  const revealRef = useRef(0);
   const theme = useStore((state) => state.theme);
   const snowColor = THEMES[theme].snow;
 
@@ -73,6 +79,24 @@ const Snow: React.FC = () => {
     const morphProgress = store.morphProgress;
     const isFlyingWish = store.isFlyingWish;
 
+    // Keep the ambient snowfall out of the tree-assembly intro. It fades in
+    // only once the ribbon particles begin wrapping around the finished tree.
+    if (!hasStartedRef.current) {
+      if (store.treeState === TreeMorphState.INTRO_MORPH) return;
+      hasStartedRef.current = true;
+      revealRef.current = 0;
+      if (groupRef.current) groupRef.current.visible = true;
+    }
+    if (groupRef.current && !groupRef.current.visible) {
+      groupRef.current.visible = true;
+    }
+    revealRef.current = Math.min(
+      1,
+      revealRef.current + delta / SNOW_REVEAL_SECONDS
+    );
+    const reveal = revealRef.current;
+    if (dotsMatRef.current) dotsMatRef.current.opacity = 0.8 * reveal;
+
     const targetSpeed = isFlyingWish ? 0.05 : 1.0;
     const currentSpeed = mesh.current?.userData.speed ?? 1.0;
     const speedFactor = THREE.MathUtils.damp(currentSpeed, targetSpeed, 2.0, delta);
@@ -120,11 +144,12 @@ const Snow: React.FC = () => {
     if (crystalMatRef.current) {
       crystalMatRef.current.uniforms.uTime.value = t;
       crystalMatRef.current.uniforms.uPixelRatio.value = state.viewport.dpr;
+      crystalMatRef.current.uniforms.uOpacityMultiplier.value = reveal;
     }
   });
 
   return (
-    <group>
+    <group ref={groupRef} visible={false}>
       <points ref={mesh}>
         <bufferGeometry>
           <bufferAttribute
@@ -135,10 +160,11 @@ const Snow: React.FC = () => {
           />
         </bufferGeometry>
         <pointsMaterial
+          ref={dotsMatRef}
           color={snowColor}
           size={0.2}
           transparent
-          opacity={0.8}
+          opacity={0}
           sizeAttenuation={true}
           depthWrite={false}
           blending={THREE.AdditiveBlending}
