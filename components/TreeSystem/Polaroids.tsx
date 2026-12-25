@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
 import * as THREE from "three";
@@ -24,6 +24,84 @@ const easeOutCubic = (t: number): number => 1 - Math.pow(1 - t, 3);
 const easeInOutCubic = (t: number): number =>
   t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
+const CAPTION_FONT_FAMILY =
+  '"Kaiti SC", "KaiTi", "STKaiti", "PingFang SC", "Microsoft YaHei", sans-serif';
+
+const wrapCaptionLines = (
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string[] => {
+  const lines: string[] = [];
+  let current = "";
+  for (const char of Array.from(text)) {
+    if (char === "\n") {
+      if (current) lines.push(current);
+      current = "";
+      continue;
+    }
+    const candidate = current + char;
+    if (current && ctx.measureText(candidate).width > maxWidth) {
+      lines.push(current);
+      current = char;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+};
+
+// Rasterise the caption into the thick bottom border of each Polaroid.
+const createCaptionTexture = (
+  text: string,
+  isLandscape: boolean
+): THREE.CanvasTexture | null => {
+  if (!text) return null;
+  const width = isLandscape ? 1.0 : 0.8;
+  const height = isLandscape ? 0.8 : 1.0;
+  const borderSide = width * 0.0625;
+  const borderBottom = height * 0.25;
+  const planeWidth = (width - borderSide * 2) * 0.95;
+  const planeHeight = borderBottom * 0.78;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = Math.max(72, Math.round(512 * (planeHeight / planeWidth)));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  const paddingX = canvas.width * 0.035;
+  const paddingY = canvas.height * 0.07;
+  const maxWidth = canvas.width - paddingX * 2;
+  let fontSize = Math.max(18, Math.round(canvas.height * 0.48));
+  let lines: string[] = [];
+  let lineHeight = 0;
+
+  while (fontSize >= 12) {
+    ctx.font = `600 ${fontSize}px ${CAPTION_FONT_FAMILY}`;
+    lines = wrapCaptionLines(ctx, text, maxWidth);
+    lineHeight = fontSize * 1.28;
+    if (lines.length * lineHeight <= canvas.height - paddingY * 2) break;
+    fontSize -= 1;
+  }
+
+  ctx.font = `600 ${fontSize}px ${CAPTION_FONT_FAMILY}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#4b3a2f";
+  const startY = (canvas.height - lines.length * lineHeight) / 2 + lineHeight / 2;
+  lines.forEach((line, index) => {
+    ctx.fillText(line, canvas.width / 2, startY + index * lineHeight);
+  });
+
+  const captionTexture = new THREE.CanvasTexture(canvas);
+  captionTexture.colorSpace = THREE.SRGBColorSpace;
+  captionTexture.anisotropy = 8;
+  captionTexture.needsUpdate = true;
+  return captionTexture;
+};
+
 // --- Single Polaroid Component ---
 const PolaroidFrame: React.FC<{
   position: THREE.Vector3;
@@ -33,7 +111,8 @@ const PolaroidFrame: React.FC<{
   texture: THREE.Texture | null;
   isLandscape: boolean;
   hookColor: string;
-}> = ({ position, rotation, scale, delayOffset, texture, isLandscape, hookColor }) => {
+  caption: string;
+}> = ({ position, rotation, scale, delayOffset, texture, isLandscape, hookColor, caption }) => {
   // Dimensions: ~ 0.8 x 1.0 units (Aspect ratio ~ 4:5)
   const width = isLandscape ? 1.0 : 0.8;
   const height = isLandscape ? 0.8 : 1.0;
@@ -48,6 +127,16 @@ const PolaroidFrame: React.FC<{
 
   // Random slight sway for realism
   const groupRef = useRef<THREE.Group>(null);
+  const captionTexture = useMemo(
+    () => createCaptionTexture(caption, isLandscape),
+    [caption, isLandscape]
+  );
+
+  useEffect(() => {
+    return () => {
+      captionTexture?.dispose();
+    };
+  }, [captionTexture]);
 
   useFrame(({ clock }) => {
     if (!groupRef.current) return;
@@ -121,6 +210,18 @@ const PolaroidFrame: React.FC<{
           toneMapped={false}
         />
       </mesh>
+
+      {captionTexture && (
+        <mesh position={[0, -height / 2 + borderBottom / 2, thickness / 2 + 0.003]}>
+          <planeGeometry args={[photoW * 0.95, borderBottom * 0.78]} />
+          <meshBasicMaterial
+            map={captionTexture}
+            transparent
+            toneMapped={false}
+            depthWrite={false}
+          />
+        </mesh>
+      )}
     </group>
   );
 };
@@ -130,6 +231,7 @@ const Polaroids: React.FC = () => {
   const groupRef = useRef<THREE.Group>(null);
   const morphProgress = useStore((state) => state.morphProgress);
   const uploadedPhotoUrls = useStore((state) => state.uploadedPhotoUrls);
+  const photoCaptions = useStore((state) => state.photoCaptions);
   const theme = useStore((state) => state.theme);
   const hookColor = THEMES[theme].ornamentColor;
   const staticPhotoUrls = useMemo(
@@ -232,6 +334,7 @@ const Polaroids: React.FC = () => {
           morphProgress={morphProgress}
           ease={ease}
           hookColor={hookColor}
+          caption={photoCaptions[item.id] ?? ""}
         />
       ))}
     </group>
@@ -244,8 +347,9 @@ const AnimatedPolaroid: React.FC<{
   morphProgress: number;
   ease: (t: number) => number;
   hookColor: string;
-}> = ({ item, morphProgress, ease, hookColor }) => {
-  return <MovingGroup item={item} morphProgress={morphProgress} ease={ease} hookColor={hookColor} />;
+  caption: string;
+}> = ({ item, morphProgress, ease, hookColor, caption }) => {
+  return <MovingGroup item={item} morphProgress={morphProgress} ease={ease} hookColor={hookColor} caption={caption} />;
 };
 
 const MovingGroup: React.FC<{
@@ -253,7 +357,8 @@ const MovingGroup: React.FC<{
   morphProgress: number;
   ease: any;
   hookColor: string;
-}> = ({ item, morphProgress, ease, hookColor }) => {
+  caption: string;
+}> = ({ item, morphProgress, ease, hookColor, caption }) => {
   const groupRef = useRef<THREE.Group>(null);
   const texture = useTexture(item.photoUrl);
   const isLandscape = useMemo(() => {
@@ -398,6 +503,7 @@ const MovingGroup: React.FC<{
         texture={texture}
         isLandscape={isLandscape}
         hookColor={hookColor}
+        caption={caption}
       />
     </group>
   );

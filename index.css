@@ -114,3 +114,29 @@ video {
     padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
   }
 }
+
+/* Small bouncing hand under "开始旅程" to invite the first click. */
+@keyframes start-finger-point {
+  0%,
+  100% {
+    transform: translate(-50%, 3px) rotate(-6deg);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translate(-50%, -4px) rotate(-6deg);
+    opacity: 1;
+  }
+}
+
+.start-finger {
+  filter: drop-shadow(0 0 8px rgba(255, 215, 0, 0.55));
+  animation: start-finger-point 1.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start-finger {
+    animation: none;
+    transform: translate(-50%, 0);
+  }
+}

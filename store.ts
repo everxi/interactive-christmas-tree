@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { ThemeId, TreeMorphState } from './types';
+import { STATIC_PHOTO_FILES } from './constants';
+import { pickPhotoCaptions } from './utils/photoQuotes';
 
 // Shared 60fps-friendly mutable state for tree/ground snow accumulation & shedding
 export const snowDynamics = {
@@ -30,6 +32,7 @@ interface AppState {
   isLastAbsorptionSpecial: boolean; // Tracks if the last wish was a special multicolor one
   isFlyingWish: boolean; // State to track if a wish is currently in flight
   uploadedPhotoUrls: string[];
+  photoCaptions: string[]; // One caption per Polaroid, re-rolled on every startRide
 
   // Polaroid showcase during the camera ride (null when no photo is out)
   showcasedPhotoIndex: number | null;
@@ -79,6 +82,7 @@ export const useStore = create<AppState>((set, get) => ({
   isLastAbsorptionSpecial: false,
   isFlyingWish: false,
   uploadedPhotoUrls: [],
+  photoCaptions: pickPhotoCaptions(STATIC_PHOTO_FILES.length),
   showcasedPhotoIndex: null,
   language: 'zh',
   theme: 'classic',
@@ -148,7 +152,10 @@ export const useStore = create<AppState>((set, get) => ({
       isHandDetected: false,
       gestureTargetX: null,
       gestureTargetY: null,
-      showcasedPhotoIndex: null
+      showcasedPhotoIndex: null,
+      // Fresh random captions for every journey; quote #10 always lands on
+      // the final photo via pickPhotoCaptions().
+      photoCaptions: pickPhotoCaptions(STATIC_PHOTO_FILES.length)
     });
   },
 

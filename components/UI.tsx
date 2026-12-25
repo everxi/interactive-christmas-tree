@@ -202,25 +202,33 @@ const UI: React.FC = () => {
         {/* Top Right Controls (Start/Exit Ride + Music Icon) */}
         <div className="pointer-events-auto flex items-center gap-2 sm:gap-2.5 shrink-0">
           {isTreeReady && !isRideMode && (
-            <button
-              onClick={startRide}
-              className="group flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full border bg-black/40 backdrop-blur-md hover:bg-white/10 transition-all duration-300 whitespace-nowrap shrink-0"
-              style={{ borderColor: `${accent}66` }}
-            >
-              <span
-                className="text-[10px] tracking-[0.14em] sm:tracking-[0.2em] font-bold"
-                style={{ color: accent }}
+            <div className="relative shrink-0">
+              <button
+                onClick={startRide}
+                className="group flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full border bg-black/40 backdrop-blur-md hover:bg-white/10 transition-all duration-300 whitespace-nowrap shrink-0"
+                style={{ borderColor: `${accent}66` }}
               >
-                {copy.startJourney}
+                <span
+                  className="text-[10px] tracking-[0.14em] sm:tracking-[0.2em] font-bold"
+                  style={{ color: accent }}
+                >
+                  {copy.startJourney}
+                </span>
+                <div
+                  className="w-1.5 h-1.5 rounded-full shrink-0 group-hover:scale-125 transition-transform duration-300"
+                  style={{
+                    backgroundColor: accent,
+                    boxShadow: `0 0 6px ${accent}`,
+                  }}
+                />
+              </button>
+              <span
+                aria-hidden="true"
+                className="start-finger pointer-events-none select-none absolute left-1/2 top-full mt-1 text-[22px] sm:text-[28px] leading-none"
+              >
+                👆
               </span>
-              <div
-                className="w-1.5 h-1.5 rounded-full shrink-0 group-hover:scale-125 transition-transform duration-300"
-                style={{
-                  backgroundColor: accent,
-                  boxShadow: `0 0 6px ${accent}`,
-                }}
-              />
-            </button>
+            </div>
           )}
 
           {isRideMode && (
