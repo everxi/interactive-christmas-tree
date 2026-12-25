@@ -68,7 +68,7 @@ const UI: React.FC = () => {
       setIsMusicPlaying(false);
     } else {
       audio.muted = false;
-      if (audio.volume === 0) audio.volume = 0.2;
+      if (audio.volume === 0) audio.volume = 0.5;
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.catch === "function") {
         playPromise.catch(() => {

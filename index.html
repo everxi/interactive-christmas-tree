@@ -40,7 +40,7 @@
       (function () {
         var audio = document.getElementById("bgm");
         if (!audio) return;
-        audio.volume = 0.2;
+        audio.volume = 0.5;
         var tryPlay = function () {
           if (audio.dataset.userControlled === "true") return;
           var p = audio.play();
