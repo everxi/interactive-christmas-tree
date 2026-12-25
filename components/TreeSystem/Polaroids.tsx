@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
 import * as THREE from "three";
@@ -25,7 +25,7 @@ const easeInOutCubic = (t: number): number =>
   t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
 const CAPTION_FONT_FAMILY =
-  '"Kaiti SC", "KaiTi", "STKaiti", "PingFang SC", "Microsoft YaHei", sans-serif';
+  '"Polaroid Hand", "Kaiti SC", "KaiTi", "STKaiti", "PingFang SC", "Microsoft YaHei", sans-serif';
 
 const wrapCaptionLines = (
   ctx: CanvasRenderingContext2D,
@@ -79,14 +79,14 @@ const createCaptionTexture = (
   let lineHeight = 0;
 
   while (fontSize >= 12) {
-    ctx.font = `600 ${fontSize}px ${CAPTION_FONT_FAMILY}`;
+    ctx.font = `${fontSize}px ${CAPTION_FONT_FAMILY}`;
     lines = wrapCaptionLines(ctx, text, maxWidth);
     lineHeight = fontSize * 1.28;
     if (lines.length * lineHeight <= canvas.height - paddingY * 2) break;
     fontSize -= 1;
   }
 
-  ctx.font = `600 ${fontSize}px ${CAPTION_FONT_FAMILY}`;
+  ctx.font = `${fontSize}px ${CAPTION_FONT_FAMILY}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#4b3a2f";
@@ -112,7 +112,8 @@ const PolaroidFrame: React.FC<{
   isLandscape: boolean;
   hookColor: string;
   caption: string;
-}> = ({ position, rotation, scale, delayOffset, texture, isLandscape, hookColor, caption }) => {
+  captionFontReady: boolean;
+}> = ({ position, rotation, scale, delayOffset, texture, isLandscape, hookColor, caption, captionFontReady }) => {
   // Dimensions: ~ 0.8 x 1.0 units (Aspect ratio ~ 4:5)
   const width = isLandscape ? 1.0 : 0.8;
   const height = isLandscape ? 0.8 : 1.0;
@@ -128,8 +129,8 @@ const PolaroidFrame: React.FC<{
   // Random slight sway for realism
   const groupRef = useRef<THREE.Group>(null);
   const captionTexture = useMemo(
-    () => createCaptionTexture(caption, isLandscape),
-    [caption, isLandscape]
+    () => (captionFontReady ? createCaptionTexture(caption, isLandscape) : null),
+    [caption, isLandscape, captionFontReady]
   );
 
   useEffect(() => {
@@ -233,7 +234,28 @@ const Polaroids: React.FC = () => {
   const uploadedPhotoUrls = useStore((state) => state.uploadedPhotoUrls);
   const photoCaptions = useStore((state) => state.photoCaptions);
   const theme = useStore((state) => state.theme);
+  const [captionFontReady, setCaptionFontReady] = useState(false);
   const hookColor = THEMES[theme].ornamentColor;
+
+  // Canvas text needs the handwriting font resolved before the textures are drawn.
+  useEffect(() => {
+    let cancelled = false;
+    if (typeof document !== "undefined" && "fonts" in document) {
+      document.fonts
+        .load('32px "Polaroid Hand"', "如果见不到你，祝你早安，午安，晚安。")
+        .then(() => {
+          if (!cancelled) setCaptionFontReady(true);
+        })
+        .catch(() => {
+          if (!cancelled) setCaptionFontReady(true);
+        });
+    } else {
+      setCaptionFontReady(true);
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const staticPhotoUrls = useMemo(
     () => STATIC_PHOTO_FILES.map(buildPhotoUrl),
     []
@@ -335,6 +357,7 @@ const Polaroids: React.FC = () => {
           ease={ease}
           hookColor={hookColor}
           caption={photoCaptions[item.id] ?? ""}
+          captionFontReady={captionFontReady}
         />
       ))}
     </group>
@@ -348,8 +371,9 @@ const AnimatedPolaroid: React.FC<{
   ease: (t: number) => number;
   hookColor: string;
   caption: string;
-}> = ({ item, morphProgress, ease, hookColor, caption }) => {
-  return <MovingGroup item={item} morphProgress={morphProgress} ease={ease} hookColor={hookColor} caption={caption} />;
+  captionFontReady: boolean;
+}> = ({ item, morphProgress, ease, hookColor, caption, captionFontReady }) => {
+  return <MovingGroup item={item} morphProgress={morphProgress} ease={ease} hookColor={hookColor} caption={caption} captionFontReady={captionFontReady} />;
 };
 
 const MovingGroup: React.FC<{
@@ -358,7 +382,8 @@ const MovingGroup: React.FC<{
   ease: any;
   hookColor: string;
   caption: string;
-}> = ({ item, morphProgress, ease, hookColor, caption }) => {
+  captionFontReady: boolean;
+}> = ({ item, morphProgress, ease, hookColor, caption, captionFontReady }) => {
   const groupRef = useRef<THREE.Group>(null);
   const texture = useTexture(item.photoUrl);
   const isLandscape = useMemo(() => {
@@ -504,6 +529,7 @@ const MovingGroup: React.FC<{
         isLandscape={isLandscape}
         hookColor={hookColor}
         caption={caption}
+        captionFontReady={captionFontReady}
       />
     </group>
   );

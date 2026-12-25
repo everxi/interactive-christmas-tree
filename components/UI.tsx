@@ -30,7 +30,7 @@ const UI: React.FC = () => {
     title: "圣诞快乐",
     subtitleLine1: "愿这个冬天的星光与温暖，",
     subtitleLine2: "都如期而至",
-    startJourney: "开始旅程",
+    startJourney: "启程",
     exitRide: "退出旅程",
     wishPlaceholder: "许个愿望...",
     send: "发送",
@@ -200,13 +200,13 @@ const UI: React.FC = () => {
         </div>
 
         {/* Top Right Controls (Start/Exit Ride + Music Icon) */}
-        <div className="pointer-events-auto flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <div className="pointer-events-auto flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-black/30 p-1 shadow-[0_6px_24px_rgba(0,0,0,0.28)] backdrop-blur-md sm:gap-1.5 sm:p-1.5">
           {isTreeReady && !isRideMode && (
             <div className="relative shrink-0">
               <button
                 onClick={startRide}
-                className="group flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full border bg-black/40 backdrop-blur-md hover:bg-white/10 transition-all duration-300 whitespace-nowrap shrink-0"
-                style={{ borderColor: `${accent}66` }}
+                className="group flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border bg-white/[0.04] px-3 transition-all duration-300 hover:bg-white/10 active:scale-95 sm:h-9 sm:gap-2 sm:px-4 shrink-0"
+                style={{ borderColor: `${accent}66`, boxShadow: `0 0 14px ${accent}1f` }}
               >
                 <span
                   className="text-[10px] tracking-[0.14em] sm:tracking-[0.2em] font-bold"
@@ -224,9 +224,24 @@ const UI: React.FC = () => {
               </button>
               <span
                 aria-hidden="true"
-                className="start-finger pointer-events-none select-none absolute left-1/2 top-full mt-1 text-[22px] sm:text-[28px] leading-none"
+                className="start-finger pointer-events-none select-none absolute left-1/2 top-full mt-2 leading-none"
               >
-                👆
+                <svg
+                  viewBox="0 0 24 24"
+                  width="20"
+                  height="20"
+                  fill="none"
+                  stroke={accent}
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M22 14a8 8 0 0 1-8 8" />
+                  <path d="M18 11v-1a2 2 0 0 0-4 0" />
+                  <path d="M14 10V9a2 2 0 0 0-4 0v1" />
+                  <path d="M10 9.5V4a2 2 0 0 0-4 0v10" />
+                  <path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
+                </svg>
               </span>
             </div>
           )}
@@ -234,7 +249,7 @@ const UI: React.FC = () => {
           {isRideMode && (
             <button
               onClick={exitRide}
-              className="group flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-4 sm:py-2 rounded-full border border-white/20 bg-black/40 backdrop-blur-md hover:bg-white/10 transition-all duration-300 whitespace-nowrap shrink-0"
+              className="group flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/20 bg-white/[0.03] px-3 transition-all duration-300 hover:bg-white/10 active:scale-95 sm:h-9 sm:gap-2 sm:px-4 shrink-0"
             >
               <span className="text-white/80 text-[10px] tracking-[0.14em] sm:tracking-[0.2em] font-bold group-hover:text-white">
                 {copy.exitRide}
@@ -247,7 +262,7 @@ const UI: React.FC = () => {
             type="button"
             onClick={handleToggleMusic}
             aria-label={copy.musicToggleAria}
-            className="group flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full border bg-black/40 backdrop-blur-md hover:bg-white/10 transition-all duration-300 shrink-0"
+            className="group flex h-8 w-8 shrink-0 items-center justify-center rounded-full border bg-white/[0.03] transition-all duration-300 hover:bg-white/10 active:scale-95 sm:h-9 sm:w-9"
             style={{
               borderColor: isMusicPlaying ? `${accent}80` : "rgba(255,255,255,0.22)",
               boxShadow: isMusicPlaying ? `0 0 12px ${accent}33` : "none",
